@@ -1,15 +1,19 @@
 import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/game_config.dart';
 import '../services/game_state.dart';
+import '../services/session_countdown.dart';
 import '../models/keeper.dart';
 import '../utils/app_colors.dart';
 import '../utils/formatters.dart';
 import '../utils/responsive.dart';
+import '../widgets/game_button.dart';
 import '../widgets/game_dialog.dart';
+import '../widgets/game_header.dart';
 import '../widgets/game_panel.dart';
 import '../widgets/stat_pill.dart';
 
@@ -17,24 +21,42 @@ import '../widgets/stat_pill.dart';
 class PreparationScreen extends StatefulWidget {
   const PreparationScreen({
     super.key,
-    required this.keeperName,
+    required this.game,
+    required this.onSave,
   });
 
-  final String keeperName;
+  final GameState game;
+  final Future<void> Function(GameState game) onSave;
 
   @override
   State<PreparationScreen> createState() => _PreparationScreenState();
 }
 
-class _PreparationScreenState extends State<PreparationScreen> {
+class _PreparationScreenState extends State<PreparationScreen>
+    with WidgetsBindingObserver {
   // Batas teknis panjang input agar nilai tetap aman diproses sebagai bilangan bulat
   static const int _maxPriceDigits = 9;
+
+  static const String _preparationPhase = 'preparation';
 
   static const IconData _upgradeIcon = Icons.keyboard_double_arrow_up;
   static const IconData _illegalSaleIcon = Icons.currency_exchange;
 
   late final GameState _game;
   late final TextEditingController _priceController;
+
+  // Timer sesi persiapan
+  // null pada putaran tanpa batas waktu
+  SessionCountdown? _countdown;
+  Duration _timeLeft = Duration.zero;
+
+  // Sesi persiapan berakhir karena waktu habis 
+  //aksi tidak dapat dilakukan lagi
+  bool _isSessionClosed = false;
+
+  // Pengguna sedang keluar dari layar
+  // timer tidak dijalankan
+  bool _isLeaving = false;
 
   // Mencegah kotak dialog terbuka lebih dari satu kali akibat ketukan beruntun
   bool _isDialogOpen = false;
@@ -44,19 +66,116 @@ class _PreparationScreenState extends State<PreparationScreen> {
   @override
   void initState() {
     super.initState();
-    _game = GameState.initial(playerName: widget.keeperName);
+    WidgetsBinding.instance.addObserver(this);
+    _game = widget.game;
+    _game.sessionPhase = _preparationPhase;
     _priceController = TextEditingController(
       text: '${_player.managementPrice}',
     );
+    _setUpCountdown();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _countdown?.dispose();
     _priceController.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _resumeCountdown();
+      case AppLifecycleState.inactive:
+        _persistProgressSilently();
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        // Aplikasi ditinggalkan
+        // timer dihentikan dan sisa waktunya disimpan
+        _countdown?.pause();
+        _persistProgressSilently();
+    }
+  }
+
+  // Timer
+  // Putaran pertama tidak menggunakan timer. Mulai putaran kedua, sisa waktu
+  // yang tersimpan digunakan kembali agar permainan berlanjut tepat seperti saat ditinggalkan.
+  void _setUpCountdown() {
+    if (!_game.isTimedRound) return;
+
+    final initial = _game.timerStartFor(GameConfig.preparationDuration);
+
+    _timeLeft = initial;
+    _countdown = SessionCountdown(
+      initial: initial,
+      onTick: (remaining) {
+        if (mounted) setState(() => _timeLeft = remaining);
+      },
+      onFinished: _onPreparationTimeout,
+    );
+
+    // Timer baru berjalan setelah layar selesai ditampilkan
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resumeCountdown());
+  }
+
+  void _resumeCountdown() {
+    if (!mounted || _isLeaving) return;
+    _countdown?.start();
+  }
+
+  // Waktu sesi persiapan habis
+  // Harga yang belum dikonfirmasi dibatalkan sehingga harga tetap menggunakan harga terakhir 
+  // tidak ada upgrade maupun penjualan ilegal otomatis.
+  void _onPreparationTimeout() {
+    if (!mounted || _isSessionClosed) return;
+
+    // Menutup kotak dialog yang masih terbuka tanpa menjalankan aksinya
+    if (_isDialogOpen) Navigator.of(context).pop();
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _isSessionClosed = true;
+      _priceController.text = '${_player.managementPrice}';
+    });
+    _persistProgressSilently();
+    _showMessage(
+      'Waktu sesi persiapan habis. '
+      'Layar sesi berikutnya akan dikembangkan pada tahap selanjutnya.',
+    );
+  }
+
+  // Penyimpanan progres
+  Future<void> _persistProgress() async {
+    if (!_isSessionClosed) {
+      final enteredPrice = int.tryParse(_priceController.text.trim());
+      if (enteredPrice != null) {
+        _player.managementPrice = enteredPrice;
+      }
+    }
+    final countdown = _countdown;
+    if (countdown != null) {
+      _game.remainingTimerMilliseconds = countdown.remaining.inMilliseconds;
+    }
+    await widget.onSave(_game);
+  }
+
+  void _persistProgressSilently() {
+    unawaited(_persistProgress().catchError((_) {}));
+  }
+
+  // Mengembalikan true bila aksi sesi persiapan masih dapat dilakukan
+  bool _ensureSessionOpen() {
+    if (!_isSessionClosed) return true;
+    _showMessage('Waktu sesi persiapan telah habis.');
+    return false;
+  }
+
+  // Harga
   void _changePrice(int difference) {
+    if (!_ensureSessionOpen()) return;
     FocusScope.of(context).unfocus();
     _commitPrice();
     _setPrice(_player.managementPrice + difference);
@@ -64,6 +183,10 @@ class _PreparationScreenState extends State<PreparationScreen> {
 
   // Input kosong dikembalikan ke harga terakhir
   void _commitPrice() {
+    if (_isSessionClosed) {
+      _priceController.text = '${_player.managementPrice}';
+      return;
+    }
     final enteredPrice = int.tryParse(_priceController.text.trim());
     _setPrice(enteredPrice ?? _player.managementPrice);
   }
@@ -73,6 +196,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
       _player.managementPrice = price;
       _priceController.text = '${_player.managementPrice}';
     });
+    _persistProgressSilently();
   }
 
   void _showMessage(String message) {
@@ -108,50 +232,64 @@ class _PreparationScreenState extends State<PreparationScreen> {
         ActionBlock.maxInfrastructureLevel =>
           'Infrastruktur sudah mencapai level maksimal.',
         ActionBlock.upgradedThisRound =>
-          'Peningkatan infrastruktur hanya dapat dilakukan satu kali setiap putaran.',
+          'Peningkatan hanya dapat dilakukan satu kali setiap putaran.',
         ActionBlock.insufficientCoins => 'Koin tidak mencukupi.',
         ActionBlock.noManagedSecret =>
-          'Penjualan ilegal memerlukan minimal satu Secret yang sedang dikelola.',
+          'Diperlukan minimal satu Secret untuk melakukan penjualan ilegal.',
         ActionBlock.soldThisRound =>
           'Penjualan ilegal hanya dapat dilakukan satu kali setiap putaran.',
       };
 
   GameDialogAction<bool> get _cancelAction => const GameDialogAction(
         child: Text('Batal'),
-        tone: GameDialogTone.danger,
+        tone: GameButtonTone.danger,
         value: false,
       );
 
   Future<void> _onBackPressed() async {
+    if (_isLeaving) return;
     _prepareForDialog();
 
     final confirmed = await _openDialog(
       () => showGameDialog<bool>(
         context,
         title: 'Apakah Anda yakin ingin keluar?',
-        message: _game.isTimedRound
-            ? 'Timer putaran tetap berjalan selama kotak dialog ini terbuka.'
+        message: _countdown != null && !_isSessionClosed
+            ? 'Timer putaran tetap berjalan selama kotak dialog ini terbuka. '
+                'Timer dihentikan setelah Anda keluar.'
             : null,
         leading: const GameDialogAction(
           child: Text('Kembali'),
-          tone: GameDialogTone.danger,
+          tone: GameButtonTone.danger,
           value: true,
         ),
         trailing: const GameDialogAction(
           child: Text('Lanjutkan'),
-          tone: GameDialogTone.primary,
+          tone: GameButtonTone.primary,
           value: false,
         ),
       ),
     );
 
     if (confirmed != true || !mounted) return;
-    _showMessage(
-      'Layar tujuan tombol kembali akan dikembangkan pada tahap berikutnya.',
-    );
+
+    // Timer dihentikan sebelum sisa waktunya disimpan
+    _isLeaving = true;
+    _countdown?.pause();
+    try {
+      await _persistProgress();
+    } catch (_) {
+      _isLeaving = false;
+      _resumeCountdown();
+      if (mounted) _showMessage('Progres gagal disimpan. Coba keluar kembali.');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
   }
 
   Future<void> _onUpgradePressed() async {
+    if (!_ensureSessionOpen()) return;
     _prepareForDialog();
 
     final block = _game.upgradeBlock(_player);
@@ -187,7 +325,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
             icon: _upgradeIcon,
             amount: '-${AppFormatters.number(quote.cost)}',
           ),
-          tone: GameDialogTone.primary,
+          tone: GameButtonTone.primary,
           value: true,
           enabled: canAfford,
           tooltip: 'Bayar ${AppFormatters.number(quote.cost)} Koin',
@@ -195,7 +333,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
       ),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _isSessionClosed) return;
     if (!_game.upgradeInfrastructure(_player)) {
       final latestBlock = _game.upgradeBlock(_player);
       if (latestBlock != null) _showMessage(_blockMessage(latestBlock));
@@ -203,6 +341,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
     }
 
     setState(() {});
+    _persistProgressSilently();
     _showMessage(
       'Infrastruktur naik ke Level ${_player.infrastructureLevel}. '
       'Kapasitas Secret menjadi ${_player.capacity}.',
@@ -210,6 +349,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
   }
 
   Future<void> _onIllegalSalePressed() async {
+    if (!_ensureSessionOpen()) return;
     _prepareForDialog();
 
     final block = _game.illegalSaleBlock(_player);
@@ -238,14 +378,14 @@ class _PreparationScreenState extends State<PreparationScreen> {
             icon: _illegalSaleIcon,
             amount: '+${AppFormatters.number(quote.reward)}',
           ),
-          tone: GameDialogTone.primary,
+          tone: GameButtonTone.primary,
           value: true,
           tooltip: 'Terima ${AppFormatters.number(quote.reward)} Koin',
         ),
       ),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _isSessionClosed) return;
     final reward = _game.sellSecretIllegally(_player);
     if (reward == null) {
       final latestBlock = _game.illegalSaleBlock(_player);
@@ -254,6 +394,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
     }
 
     setState(() {});
+    _persistProgressSilently();
     _showMessage(
       'Secret terjual. +${AppFormatters.number(reward)} Koin diterima.',
     );
@@ -262,14 +403,15 @@ class _PreparationScreenState extends State<PreparationScreen> {
   void _startRound() {
     FocusScope.of(context).unfocus();
     _commitPrice();
-    _showMessage('Layar sesi permainan akan dihubungkan pada tahap berikutnya.');
+    _persistProgressSilently();
+    _showMessage('Layar sesi berikutnya akan dikembangkan pada tahap selanjutnya.');
   }
 
   @override
   Widget build(BuildContext context) {
     final r = Responsive.of(context);
     final horizontalPadding = r.dp(16);
-    final topPadding = r.dp(4);
+    final topPadding = r.dp(8);
     final bottomPadding = r.dp(12);
 
   // Tombol kembali sistem akan melalui validasi
@@ -310,7 +452,10 @@ class _PreparationScreenState extends State<PreparationScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildHeader(r),
+                            GameHeader(
+                              onBack: _onBackPressed,
+                              backTooltip: 'Keluar',
+                            ),
                             SizedBox(height: r.dp(6)),
                             _buildSessionStatus(),
                             SizedBox(height: r.dp(12)),
@@ -324,7 +469,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
                             SizedBox(height: r.dp(12)),
                             _buildActions(r),
                             const Spacer(),
-                            _buildStartButton(r),
+                            _buildStartAction(),
                           ],
                         ),
                       ),
@@ -339,51 +484,16 @@ class _PreparationScreenState extends State<PreparationScreen> {
     );
   }
 
-  Widget _buildHeader(Responsive r) {
-    final buttonSize = r.dp(44);
-
-    return Row(
-      children: [
-        SizedBox.square(
-          dimension: buttonSize,
-          child: IconButton(
-            onPressed: _onBackPressed,
-            tooltip: 'Keluar',
-            padding: EdgeInsets.zero,
-            color: AppColors.textPrimary,
-            icon: Icon(Icons.arrow_back, size: r.dp(26)),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            'Technotopia',
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: r.sp(24),
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.4,
-            ),
-          ),
-        ),
-        SizedBox(width: buttonSize),
-      ],
-    );
-  }
-
   // Timer
   Widget _buildSessionStatus() {
-    final isTimed = _game.isTimedRound;
+    final isTimed = _countdown != null;
 
     return Row(
       children: [
         StatPill(
-          value: AppFormatters.clock(
-            isTimed ? GameConfig.preparationDuration : Duration.zero,
-          ),
+          value: AppFormatters.countdown(isTimed ? _timeLeft : Duration.zero),
           minWidth: 76,
-          muted: !isTimed,
+          muted: !isTimed || _isSessionClosed,
         ),
         const Spacer(),
         StatPill(
@@ -521,7 +631,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
   }
 
   Widget _buildPriceSection(Responsive r) {
-    final canDecrease =
+    final canDecrease = !_isSessionClosed &&
         _player.managementPrice > GameConfig.minimumManagementPrice;
 
     return Column(
@@ -556,6 +666,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
               Expanded(
                 child: TextField(
                   controller: _priceController,
+                  enabled: !_isSessionClosed,
                   textAlign: TextAlign.center,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
@@ -589,7 +700,9 @@ class _PreparationScreenState extends State<PreparationScreen> {
               _PriceButton(
                 icon: Icons.add,
                 tooltip: 'Tambah harga',
-                onPressed: () => _changePrice(GameConfig.managementPriceStep),
+                onPressed: _isSessionClosed
+                    ? null
+                    : () => _changePrice(GameConfig.managementPriceStep),
               ),
             ],
           ),
@@ -622,25 +735,14 @@ class _PreparationScreenState extends State<PreparationScreen> {
     );
   }
 
-  Widget _buildStartButton(Responsive r) {
-    return SizedBox(
-      height: r.dp(50),
-      child: FilledButton(
-        onPressed: _startRound,
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.onPrimary,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(r.dp(14)),
-          ),
-          textStyle: TextStyle(
-            fontSize: r.sp(16),
-            fontWeight: FontWeight.w800,
-          ),
+  Widget _buildStartAction() {
+    return GameActionBar(
+      buttons: [
+        GameButton(
+          onPressed: _startRound,
+          child: const Text('Mulai Putaran'),
         ),
-        child: const Text('Mulai Putaran'),
-      ),
+      ],
     );
   }
 }

@@ -3,9 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'preparation_screen.dart';
+import '../services/game_progress_store.dart';
+import '../services/game_state.dart';
+import 'game_overview_screen.dart';
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
+import '../widgets/game_button.dart';
 
 // Layar awal menampilkan judul, panduan singkat, dan pengisian nama Keeper
 class WelcomeScreen extends StatefulWidget {
@@ -21,6 +24,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   final TextEditingController _nameController = TextEditingController();
   String? _errorMessage;
+  bool _isOpening = false;
 
   @override
   void dispose() {
@@ -37,7 +41,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
-  void _startGame() {
+  Future<void> _startGame() async {
+    if (_isOpening) return;
     final keeperName = _nameController.text.trim();
 
     if (keeperName.characters.length < _minNameLength) {
@@ -45,21 +50,60 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       return;
     }
 
-    setState(() => _errorMessage = null);
+    setState(() {
+      _errorMessage = null;
+      _isOpening = true;
+    });
     FocusScope.of(context).unfocus();
+
+    // Progres hanya dicari berdasarkan nama yang dimasukkan sehingga
+    // Keeper lain tidak dapat membuka permainan milik nama tersebut
+    GameState? savedGame;
+    try {
+      savedGame = await GameProgressStore.load(keeperName);
+    } catch (error, stackTrace) {
+      // Kegagalan membaca progres tidak boleh menghalangi pengguna masuk
+      debugPrint('Gagal membaca progres Keeper: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+    if (!mounted) return;
+
+    final game = savedGame ?? GameState.initial(playerName: keeperName);
+    setState(() => _isOpening = false);
+
+    if (!GameProgressStore.isDeviceStorageAvailable) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'Penyimpanan perangkat tidak tersedia. Progres hanya tersimpan '
+              'selama aplikasi terbuka.',
+            ),
+          ),
+        );
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => PreparationScreen(keeperName: keeperName),
+        builder: (context) => GameOverviewScreen(
+          game: game,
+          isResume: savedGame != null,
+        ),
       ),
     );
+
+    // Kolom nama dikosongkan setelah masuk
+    setState(_nameController.clear);
   }
 
   @override
   Widget build(BuildContext context) {
     final r = Responsive.of(context);
-    final horizontalPadding = r.dp(24);
+    final horizontalPadding = r.dp(16);
     final topPadding = r.dp(32);
-    final bottomPadding = r.dp(28);
+    final bottomPadding = r.dp(12);
 
     return Scaffold(
       body: SafeArea(
@@ -109,8 +153,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           const _GuideCard(),
                           const Spacer(),
                           _buildNameField(r),
-                          SizedBox(height: r.dp(12)),
-                          _buildStartButton(r),
+                          _buildStartAction(),
                         ],
                       ),
                     ),
@@ -217,26 +260,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Widget _buildStartButton(Responsive r) {
-    return SizedBox(
-      height: r.dp(54),
-      child: FilledButton(
-        onPressed: _startGame,
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.onPrimary,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(r.dp(14)),
-          ),
-          textStyle: TextStyle(
-            fontSize: r.sp(18),
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.3,
-          ),
+  Widget _buildStartAction() {
+    return GameActionBar(
+      buttons: [
+        GameButton(
+          onPressed: _startGame,
+          isLoading: _isOpening,
+          child: const Text('Masuk'),
         ),
-        child: const Text('Masuk'),
-      ),
+      ],
     );
   }
 }

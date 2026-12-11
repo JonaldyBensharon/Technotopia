@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
-
-enum GameDialogTone { danger, primary }
+import 'game_button.dart';
 
 // Satu baris informasi pada kotak rincian dialog
 class GameDialogDetail {
@@ -31,7 +30,7 @@ class GameDialogAction<T> {
   });
 
   final Widget child;
-  final GameDialogTone tone;
+  final GameButtonTone tone;
   final T value;
   final bool enabled;
   final String? tooltip;
@@ -204,39 +203,14 @@ class _DialogButton<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = Responsive.of(context);
-    final color = switch (action.tone) {
-      GameDialogTone.danger => AppColors.error,
-      GameDialogTone.primary => AppColors.primary,
-    };
-
-    final button = SizedBox(
-      height: r.dp(48),
-      child: FilledButton(
-        onPressed: action.enabled
-            ? () => Navigator.of(context).pop<T>(action.value)
-            : null,
-        style: FilledButton.styleFrom(
-          backgroundColor: color,
-          foregroundColor: AppColors.onPrimary,
-          disabledBackgroundColor: color.withValues(alpha: 0.4),
-          disabledForegroundColor: AppColors.onPrimary.withValues(alpha: 0.85),
-          elevation: 0,
-          padding: EdgeInsets.symmetric(horizontal: r.dp(12)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(r.dp(12)),
-          ),
-          textStyle: TextStyle(
-            fontSize: r.sp(15),
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        child: FittedBox(fit: BoxFit.scaleDown, child: action.child),
-      ),
+    return GameButton(
+      tone: action.tone,
+      tooltip: action.tooltip,
+      onPressed: action.enabled
+          ? () => Navigator.of(context).pop<T>(action.value)
+          : null,
+      child: action.child,
     );
-
-    final tooltip = action.tooltip;
-    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
   }
 }
 

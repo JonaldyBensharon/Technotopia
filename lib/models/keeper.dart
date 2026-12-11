@@ -1,0 +1,63 @@
+import 'dart:math';
+
+import '../services/game_config.dart';
+
+// Jenis Keeper beserta harga awal dan pendekatan strateginya
+enum KeeperType {
+  player(initialPrice: 30),
+
+  // Strategic Profit Optimizer (Altos): keuntungan optimal dengan cadangan keuangan
+  altos(initialPrice: 30),
+
+  // Aggressive Market Competitor (Prion): merebut pasar dan memperbesar kapasitas
+  prion(initialPrice: 25);
+
+  const KeeperType({required this.initialPrice});
+
+  final int initialPrice;
+
+  bool get isNpc => this != KeeperType.player;
+}
+
+class Keeper {
+  Keeper({
+    required this.name,
+    required this.type,
+    this.coins = GameConfig.initialKeeperCoins,
+    this.reputation = GameConfig.initialReputation,
+    this.infrastructureLevel = GameConfig.initialInfrastructureLevel,
+    this.managedSecrets = 0,
+    this.illegalActionCount = 0,
+    this.isActive = true,
+    int? managementPrice,
+  }) : _managementPrice = normalizePrice(
+          managementPrice ?? type.initialPrice,
+        );
+
+  final String name;
+  final KeeperType type;
+  int coins;
+  int reputation;
+  int infrastructureLevel;
+  int managedSecrets;
+  int illegalActionCount;
+  bool isActive;
+  int _managementPrice;
+
+  int get managementPrice => _managementPrice;
+
+  set managementPrice(int value) => _managementPrice = normalizePrice(value);
+
+  int get capacity => GameConfig.capacityForLevel(infrastructureLevel);
+
+  double get capacityUsage => capacity == 0 ? 0 : managedSecrets / capacity;
+
+  int get operationalCost => GameConfig.operationalCost(managedSecrets);
+
+  /// Risiko kebocoran akibat tindakan ilegal dalam bentuk rasio 0–1
+  double get leakRisk => GameConfig.illegalLeakRisk(illegalActionCount);
+
+  // Harga tidak boleh kurang dari batas minimal dan tidak memiliki batas maksimal
+  static int normalizePrice(int value) =>
+      max(GameConfig.minimumManagementPrice, value);
+}

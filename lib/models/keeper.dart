@@ -38,9 +38,7 @@ class Keeper {
     this.illegalActionCount = 0,
     this.isActive = true,
     int? managementPrice,
-  }) : _managementPrice = normalizePrice(
-          managementPrice ?? type.initialPrice,
-        );
+  }) : _managementPrice = normalizePrice(managementPrice ?? type.initialPrice);
 
   final String name;
   final KeeperType type;
@@ -58,6 +56,16 @@ class Keeper {
   int? lastUpgradeRound;
   int? lastIllegalSaleRound;
 
+  // Statistik transaksi pada putaran berjalan, termasuk aksi sesi persiapan
+  int roundRevenue = 0;
+  int roundExpenses = 0;
+  int roundCompensation = 0;
+
+  // Riwayat pemanfaatan kapasitas untuk strategi NPC.
+  int lowUtilizationStreak = 0;
+  int fullCapacityStreak = 0;
+  int highUtilizationStreak = 0;
+
   int get managementPrice => _managementPrice;
 
   set managementPrice(int value) => _managementPrice = normalizePrice(value);
@@ -66,7 +74,9 @@ class Keeper {
 
   int get capacity => GameConfig.capacityForLevel(infrastructureLevel);
 
-  double get capacityUsage => capacity == 0 ? 0 : managedSecrets / capacity;
+  double get capacityUsage => capacity == 0
+      ? 0
+      : (managedSecrets / capacity).clamp(0.0, 1.0).toDouble();
 
   int get operationalCost => GameConfig.operationalCost(managedSecrets);
 
@@ -78,5 +88,5 @@ class Keeper {
 
   // Harga tidak boleh kurang dari batas minimal dan tidak memiliki batas maksimal
   static int normalizePrice(int value) =>
-      max(GameConfig.minimumManagementPrice, value);
+      max(GameConfig.minimumManagementPrice, value).toInt();
 }

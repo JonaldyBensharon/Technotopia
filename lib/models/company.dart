@@ -38,6 +38,9 @@ class Company {
   int coins;
   bool isActive;
 
+  // Jumlah putaran berturut-turut tanpa Keeper yang melindungi Secret.
+  int unprotectedRounds = 0;
+
   // Produksi koin putaran berjalan; disimpan agar tidak berubah saat UI rebuild
   int income = 0;
 

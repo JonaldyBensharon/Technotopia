@@ -14,8 +14,8 @@ abstract final class GameConfig {
 
   // Timer sesi: putaran pertama tidak menggunakan batas waktu
   static const int untimedRounds = 1;
-  static const Duration preparationDuration = Duration(seconds: 15);
-  static const Duration resultDuration = Duration(seconds: 15);
+  static const Duration preparationDuration = Duration(seconds: 20);
+  static const Duration resultDuration = Duration(seconds: 20);
 
   // Biaya operasional: O = 30 + (15 x S)
   static const int baseOperationalCost = 30;
@@ -30,7 +30,7 @@ abstract final class GameConfig {
   static int get maxInfrastructureLevel => _capacityByLevel.length;
 
   static int capacityForLevel(int level) =>
-      _capacityByLevel[(level - 1).clamp(0, _capacityByLevel.length - 1)];
+      _capacityByLevel[(level - 1).clamp(0, _capacityByLevel.length - 1).toInt()];
 
   // Biaya dan bonus Reputation untuk mencapai level tujuan (indeks 0 = level 2)
   static const List<int> _upgradeCostByLevel = [350, 450, 600, 800, 1000];
@@ -63,7 +63,7 @@ abstract final class GameConfig {
   ];
 
   static double illegalLeakRisk(int illegalActionCount) => _illegalLeakRisk[
-      illegalActionCount.clamp(0, _illegalLeakRisk.length - 1)];
+      illegalActionCount.clamp(0, _illegalLeakRisk.length - 1).toInt()];
 
   // Imbalan penjualan ilegal: B = floor(2P + 0,1C)
   static int illegalSaleReward({

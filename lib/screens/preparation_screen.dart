@@ -9,6 +9,7 @@ import '../models/keeper.dart';
 import '../utils/app_colors.dart';
 import '../utils/formatters.dart';
 import '../utils/responsive.dart';
+import '../widgets/game_dialog.dart';
 import '../widgets/game_panel.dart';
 import '../widgets/stat_pill.dart';
 
@@ -29,8 +30,14 @@ class _PreparationScreenState extends State<PreparationScreen> {
   // Batas teknis panjang input agar nilai tetap aman diproses sebagai bilangan bulat
   static const int _maxPriceDigits = 9;
 
+  static const IconData _upgradeIcon = Icons.keyboard_double_arrow_up;
+  static const IconData _illegalSaleIcon = Icons.currency_exchange;
+
   late final GameState _game;
   late final TextEditingController _priceController;
+
+  // Mencegah kotak dialog terbuka lebih dari satu kali akibat ketukan beruntun
+  bool _isDialogOpen = false;
 
   Keeper get _player => _game.player;
 
@@ -79,14 +86,177 @@ class _PreparationScreenState extends State<PreparationScreen> {
       );
   }
 
-  void _showComingSoon(String feature) {
-    _showMessage('$feature akan tersedia pada tahap pengembangan berikutnya.');
+  // Menutup keyboard dan menyimpan harga sebelum dialog ditampilkan
+  void _prepareForDialog() {
+    FocusScope.of(context).unfocus();
+    _commitPrice();
   }
 
-  // Layar tujuan tombol kembali
-  void _onBackPressed() {
-    FocusScope.of(context).unfocus();
-    _showComingSoon('Layar tujuan tombol kembali');
+  // Dialog tidak menghentikan timer
+  Future<T?> _openDialog<T>(Future<T?> Function() show) async {
+    if (_isDialogOpen) return null;
+    _isDialogOpen = true;
+    try {
+      return await show();
+    } finally {
+      _isDialogOpen = false;
+    }
+  }
+
+  String _blockMessage(ActionBlock block) => switch (block) {
+        ActionBlock.keeperInactive => 'Keeper sudah berhenti beroperasi.',
+        ActionBlock.maxInfrastructureLevel =>
+          'Infrastruktur sudah mencapai level maksimal.',
+        ActionBlock.upgradedThisRound =>
+          'Peningkatan infrastruktur hanya dapat dilakukan satu kali setiap putaran.',
+        ActionBlock.insufficientCoins => 'Koin tidak mencukupi.',
+        ActionBlock.noManagedSecret =>
+          'Penjualan ilegal memerlukan minimal satu Secret yang sedang dikelola.',
+        ActionBlock.soldThisRound =>
+          'Penjualan ilegal hanya dapat dilakukan satu kali setiap putaran.',
+      };
+
+  GameDialogAction<bool> get _cancelAction => const GameDialogAction(
+        child: Text('Batal'),
+        tone: GameDialogTone.danger,
+        value: false,
+      );
+
+  Future<void> _onBackPressed() async {
+    _prepareForDialog();
+
+    final confirmed = await _openDialog(
+      () => showGameDialog<bool>(
+        context,
+        title: 'Apakah Anda yakin ingin keluar?',
+        message: _game.isTimedRound
+            ? 'Timer putaran tetap berjalan selama kotak dialog ini terbuka.'
+            : null,
+        leading: const GameDialogAction(
+          child: Text('Kembali'),
+          tone: GameDialogTone.danger,
+          value: true,
+        ),
+        trailing: const GameDialogAction(
+          child: Text('Lanjutkan'),
+          tone: GameDialogTone.primary,
+          value: false,
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    _showMessage(
+      'Layar tujuan tombol kembali akan dikembangkan pada tahap berikutnya.',
+    );
+  }
+
+  Future<void> _onUpgradePressed() async {
+    _prepareForDialog();
+
+    final block = _game.upgradeBlock(_player);
+    if (block != null && block != ActionBlock.insufficientCoins) {
+      _showMessage(_blockMessage(block));
+      return;
+    }
+
+    // Dialog tetap ditampilkan saat koin kurang agar biaya upgrade terlihat
+    final quote = _game.upgradeQuote(_player)!;
+    final canAfford = block == null;
+
+    final confirmed = await _openDialog(
+      () => showGameDialog<bool>(
+        context,
+        title: 'Tingkatkan Infrastruktur?',
+        details: [
+          GameDialogDetail(
+            label: 'Kapasitas Secret',
+            value: '${quote.currentCapacity} → ${quote.nextCapacity}',
+            valueColor: AppColors.success,
+          ),
+          GameDialogDetail(
+            label: 'Reputasi',
+            value: '+${quote.reputationBonus}',
+            valueColor: AppColors.success,
+          ),
+        ],
+        note: canAfford ? null : _blockMessage(ActionBlock.insufficientCoins),
+        leading: _cancelAction,
+        trailing: GameDialogAction(
+          child: GameDialogCoinLabel(
+            icon: _upgradeIcon,
+            amount: '-${AppFormatters.number(quote.cost)}',
+          ),
+          tone: GameDialogTone.primary,
+          value: true,
+          enabled: canAfford,
+          tooltip: 'Bayar ${AppFormatters.number(quote.cost)} Koin',
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    if (!_game.upgradeInfrastructure(_player)) {
+      final latestBlock = _game.upgradeBlock(_player);
+      if (latestBlock != null) _showMessage(_blockMessage(latestBlock));
+      return;
+    }
+
+    setState(() {});
+    _showMessage(
+      'Infrastruktur naik ke Level ${_player.infrastructureLevel}. '
+      'Kapasitas Secret menjadi ${_player.capacity}.',
+    );
+  }
+
+  Future<void> _onIllegalSalePressed() async {
+    _prepareForDialog();
+
+    final block = _game.illegalSaleBlock(_player);
+    if (block != null) {
+      _showMessage(_blockMessage(block));
+      return;
+    }
+
+    final quote = _game.illegalSaleQuote(_player)!;
+
+    final confirmed = await _openDialog(
+      () => showGameDialog<bool>(
+        context,
+        title: 'Jual Secret secara Ilegal?',
+        details: [
+          GameDialogDetail(
+            label: 'Risiko Kebocoran',
+            value: '${AppFormatters.percent(quote.currentRisk)} → '
+                '${AppFormatters.percent(quote.nextRisk)}',
+            valueColor: AppColors.error,
+          ),
+        ],
+        leading: _cancelAction,
+        trailing: GameDialogAction(
+          child: GameDialogCoinLabel(
+            icon: _illegalSaleIcon,
+            amount: '+${AppFormatters.number(quote.reward)}',
+          ),
+          tone: GameDialogTone.primary,
+          value: true,
+          tooltip: 'Terima ${AppFormatters.number(quote.reward)} Koin',
+        ),
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    final reward = _game.sellSecretIllegally(_player);
+    if (reward == null) {
+      final latestBlock = _game.illegalSaleBlock(_player);
+      if (latestBlock != null) _showMessage(_blockMessage(latestBlock));
+      return;
+    }
+
+    setState(() {});
+    _showMessage(
+      'Secret terjual. +${AppFormatters.number(reward)} Koin diterima.',
+    );
   }
 
   void _startRound() {
@@ -102,61 +272,68 @@ class _PreparationScreenState extends State<PreparationScreen> {
     final topPadding = r.dp(4);
     final bottomPadding = r.dp(12);
 
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final contentWidth = math.max(
-              0.0,
-              math.min(
-                constraints.maxWidth - horizontalPadding * 2,
-                r.maxContentWidth,
-              ),
-            );
-            final minContentHeight = math.max(
-              0.0,
-              constraints.maxHeight - topPadding - bottomPadding,
-            );
+  // Tombol kembali sistem akan melalui validasi
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBackPressed();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final contentWidth = math.max(
+                0.0,
+                math.min(
+                  constraints.maxWidth - horizontalPadding * 2,
+                  r.maxContentWidth,
+                ),
+              );
+              final minContentHeight = math.max(
+                0.0,
+                constraints.maxHeight - topPadding - bottomPadding,
+              );
 
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                topPadding,
-                horizontalPadding,
-                bottomPadding,
-              ),
-              child: Center(
-                child: SizedBox(
-                  width: contentWidth,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: minContentHeight),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildHeader(r),
-                          SizedBox(height: r.dp(6)),
-                          _buildSessionStatus(),
-                          SizedBox(height: r.dp(12)),
-                          _buildCitySummary(r),
-                          SizedBox(height: r.dp(12)),
-                          _buildRivalKeepers(r),
-                          SizedBox(height: r.dp(14)),
-                          _buildPlayerSection(r),
-                          SizedBox(height: r.dp(14)),
-                          _buildPriceSection(r),
-                          SizedBox(height: r.dp(12)),
-                          _buildActions(r),
-                          const Spacer(),
-                          _buildStartButton(r),
-                        ],
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  topPadding,
+                  horizontalPadding,
+                  bottomPadding,
+                ),
+                child: Center(
+                  child: SizedBox(
+                    width: contentWidth,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: minContentHeight),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildHeader(r),
+                            SizedBox(height: r.dp(6)),
+                            _buildSessionStatus(),
+                            SizedBox(height: r.dp(12)),
+                            _buildCitySummary(r),
+                            SizedBox(height: r.dp(12)),
+                            _buildRivalKeepers(r),
+                            SizedBox(height: r.dp(14)),
+                            _buildPlayerSection(r),
+                            SizedBox(height: r.dp(14)),
+                            _buildPriceSection(r),
+                            SizedBox(height: r.dp(12)),
+                            _buildActions(r),
+                            const Spacer(),
+                            _buildStartButton(r),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -171,7 +348,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
           dimension: buttonSize,
           child: IconButton(
             onPressed: _onBackPressed,
-            tooltip: 'Kembali',
+            tooltip: 'Keluar',
             padding: EdgeInsets.zero,
             color: AppColors.textPrimary,
             icon: Icon(Icons.arrow_back, size: r.dp(26)),
@@ -426,10 +603,10 @@ class _PreparationScreenState extends State<PreparationScreen> {
       children: [
         Expanded(
           child: _ActionButton(
-            icon: Icons.keyboard_double_arrow_up,
+            icon: _upgradeIcon,
             label: 'Infrastruktur',
             color: AppColors.accentOrange,
-            onPressed: () => _showComingSoon('Peningkatan infrastruktur'),
+            onPressed: _onUpgradePressed,
           ),
         ),
         SizedBox(width: r.dp(12)),
@@ -438,7 +615,7 @@ class _PreparationScreenState extends State<PreparationScreen> {
             icon: Icons.receipt_long,
             label: 'Jual Secret',
             color: AppColors.accentOrange,
-            onPressed: () => _showComingSoon('Penjualan Secret'),
+            onPressed: _onIllegalSalePressed,
           ),
         ),
       ],

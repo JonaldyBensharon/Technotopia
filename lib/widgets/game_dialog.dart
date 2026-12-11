@@ -244,3 +244,32 @@ class GameDialogCoinLabel extends StatelessWidget {
     );
   }
 }
+
+// Dialog konfirmasi keluar dari sesi (persiapan maupun hasil putaran)
+// Timer tidak dihentikan selama dialog terbuka
+// Mengembalikan true bila pemain memilih keluar
+// false bila lanjut atau dialog ditutup
+Future<bool> showLeaveSessionDialog(
+  BuildContext context, {
+  required bool timerRunning,
+}) async {
+  final leave = await showGameDialog<bool>(
+    context,
+    title: 'Apakah Anda yakin ingin keluar?',
+    message: timerRunning
+        ? 'Timer putaran tetap berjalan selama kotak dialog ini terbuka. '
+            'Timer dihentikan setelah Anda keluar.'
+        : null,
+    leading: const GameDialogAction(
+      child: Text('Kembali'),
+      tone: GameButtonTone.danger,
+      value: true,
+    ),
+    trailing: const GameDialogAction(
+      child: Text('Lanjutkan'),
+      tone: GameButtonTone.primary,
+      value: false,
+    ),
+  );
+  return leave == true;
+}

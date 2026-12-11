@@ -9,11 +9,13 @@ class GameHeader extends StatelessWidget {
     super.key,
     required this.onBack,
     required this.backTooltip,
+    this.title = 'Technotopia',
   });
 
   // null membuat tombol kembali tidak aktif
   final VoidCallback? onBack;
   final String backTooltip;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +36,7 @@ class GameHeader extends StatelessWidget {
         ),
         Expanded(
           child: Text(
-            'Technotopia',
+            title,
             textAlign: TextAlign.center,
             maxLines: 1,
             style: TextStyle(

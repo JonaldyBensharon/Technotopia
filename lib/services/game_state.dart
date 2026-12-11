@@ -70,6 +70,8 @@ class GameState {
     required this.keepers,
     required Random random,
     this.round = 1,
+    this.sessionPhase = 'preparation',
+    this.remainingTimerMilliseconds,
   }) : _random = random;
 
   factory GameState.initial({required String playerName, Random? random}) {
@@ -98,6 +100,104 @@ class GameState {
   final Random _random;
   int round;
 
+  // Data sesi untuk pemulihan
+  // putaran pertama belum menggunakan timer.
+  String sessionPhase;
+  int? remainingTimerMilliseconds;
+
+  // Membentuk ulang seluruh kondisi permainan dari data penyimpanan lokal.
+  factory GameState.fromJson(Map<String, dynamic> json) {
+    final companies = (json['companies'] as List<dynamic>).map((item) {
+      final data = item as Map<String, dynamic>;
+      final company = Company(
+        id: data['id'] as int,
+        category: CompanyCategory.values.byName(data['category'] as String),
+        coins: data['coins'] as int,
+        isActive: data['isActive'] as bool,
+      );
+      company.income = data['income'] as int;
+      return company;
+    }).toList();
+
+    final companyById = {for (final company in companies) company.id: company};
+    final keepers = (json['keepers'] as List<dynamic>).map((item) {
+      final data = item as Map<String, dynamic>;
+      final keeper = Keeper(
+        name: data['name'] as String,
+        type: KeeperType.values.byName(data['type'] as String),
+        coins: data['coins'] as int,
+        reputation: data['reputation'] as int,
+        infrastructureLevel: data['infrastructureLevel'] as int,
+        illegalActionCount: data['illegalActionCount'] as int,
+        isActive: data['isActive'] as bool,
+        managementPrice: data['managementPrice'] as int,
+      )
+        ..lastUpgradeRound = data['lastUpgradeRound'] as int?
+        ..lastIllegalSaleRound = data['lastIllegalSaleRound'] as int?;
+
+      for (final contractData in data['contracts'] as List<dynamic>) {
+        final contract = contractData as Map<String, dynamic>;
+        final company = companyById[contract['companyId'] as int];
+        if (company != null) {
+          keeper.contracts.add(SecretContract(
+            company: company,
+            price: contract['price'] as int,
+          ));
+        }
+      }
+      return keeper;
+    }).toList();
+
+    return GameState._(
+      companies: companies,
+      keepers: keepers,
+      random: Random(),
+      round: json['round'] as int,
+      sessionPhase: json['sessionPhase'] as String? ?? 'preparation',
+      remainingTimerMilliseconds: json['remainingTimerMilliseconds'] as int?,
+    );
+  }
+
+  // Data mencakup kondisi ekonomi, kontrak, dan progres setiap Keeper.
+  Map<String, dynamic> toJson() => {
+        'round': round,
+        'sessionPhase': sessionPhase,
+        'remainingTimerMilliseconds': remainingTimerMilliseconds,
+        'companies': [
+          for (final company in companies)
+            {
+              'id': company.id,
+              'category': company.category.name,
+              'coins': company.coins,
+              'isActive': company.isActive,
+              'income': company.income,
+            },
+        ],
+        'keepers': [
+          for (final keeper in keepers)
+            {
+              'name': keeper.name,
+              'type': keeper.type.name,
+              'coins': keeper.coins,
+              'reputation': keeper.reputation,
+              'infrastructureLevel': keeper.infrastructureLevel,
+              'illegalActionCount': keeper.illegalActionCount,
+              'isActive': keeper.isActive,
+              'managementPrice': keeper.managementPrice,
+              'lastUpgradeRound': keeper.lastUpgradeRound,
+              'lastIllegalSaleRound': keeper.lastIllegalSaleRound,
+              'contracts': [
+                for (final contract in keeper.contracts)
+                  {
+                    'companyId': contract.company.id,
+                    'price': contract.price,
+                  },
+              ],
+            },
+        ],
+      };
+
+
   Keeper get player => keepers.firstWhere((k) => k.type == KeeperType.player);
 
   List<Keeper> get rivals => keepers.where((k) => k.type.isNpc).toList();
@@ -113,6 +213,13 @@ class GameState {
       activeCompanies.fold(0, (total, company) => total + company.coins);
 
   bool get isTimedRound => round > GameConfig.untimedRounds;
+
+  // Durasi awal timer sesi: sisa waktu yang tersimpan atau durasi penuh bila belum ada
+  Duration timerStartFor(Duration fullDuration) {
+    final saved = remainingTimerMilliseconds;
+    if (saved == null) return fullDuration;
+    return Duration(milliseconds: saved.clamp(0, fullDuration.inMilliseconds));
+  }
 
   // Mengacak produksi koin setiap perusahaan satu kali per putaran
   void rollCompanyIncomes() {

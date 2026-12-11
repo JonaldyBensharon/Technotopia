@@ -31,4 +31,13 @@ abstract final class AppFormatters {
     final remainder = (seconds % 60).toString().padLeft(2, '0');
     return '$minutes:$remainder';
   }
+
+  // Memformat sisa waktu timer dengan detik dibulatkan ke atas
+  // agar "00:00" hanya tampil saat waktu benar-benar habis
+  // contoh: 14,2 detik -> "00:15"
+  static String countdown(Duration remaining) {
+    final milliseconds =
+        remaining.inMilliseconds < 0 ? 0 : remaining.inMilliseconds;
+    return clock(Duration(seconds: (milliseconds + 999) ~/ 1000));
+  }
 }

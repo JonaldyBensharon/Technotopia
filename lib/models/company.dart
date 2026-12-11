@@ -41,6 +41,9 @@ class Company {
   // Produksi koin putaran berjalan; disimpan agar tidak berubah saat UI rebuild
   int income = 0;
 
+  // Saldo setelah memperoleh pendapatan putaran berjalan, sebelum pembayaran kontrak
+  int get balanceAfterIncome => coins + income;
+
   void rollIncome(Random random) {
     income = isActive ? category.rollIncome(random) : 0;
   }

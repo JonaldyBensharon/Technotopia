@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'company.dart';
 import '../services/game_config.dart';
 
 // Jenis Keeper beserta harga awal dan pendekatan strateginya
@@ -19,6 +20,14 @@ enum KeeperType {
   bool get isNpc => this != KeeperType.player;
 }
 
+// Kontrak pengelolaan satu Secret selama satu putaran beserta harga yang disepakati
+class SecretContract {
+  const SecretContract({required this.company, required this.price});
+
+  final Company company;
+  final int price;
+}
+
 class Keeper {
   Keeper({
     required this.name,
@@ -26,7 +35,6 @@ class Keeper {
     this.coins = GameConfig.initialKeeperCoins,
     this.reputation = GameConfig.initialReputation,
     this.infrastructureLevel = GameConfig.initialInfrastructureLevel,
-    this.managedSecrets = 0,
     this.illegalActionCount = 0,
     this.isActive = true,
     int? managementPrice,
@@ -39,20 +47,31 @@ class Keeper {
   int coins;
   int reputation;
   int infrastructureLevel;
-  int managedSecrets;
   int illegalActionCount;
   bool isActive;
   int _managementPrice;
 
+  // Secret yang sedang dikelola pada putaran berjalan
+  final List<SecretContract> contracts = [];
+
+  // Penanda batas satu upgrade dan satu penjualan ilegal setiap putaran
+  int? lastUpgradeRound;
+  int? lastIllegalSaleRound;
+
   int get managementPrice => _managementPrice;
 
   set managementPrice(int value) => _managementPrice = normalizePrice(value);
+
+  int get managedSecrets => contracts.length;
 
   int get capacity => GameConfig.capacityForLevel(infrastructureLevel);
 
   double get capacityUsage => capacity == 0 ? 0 : managedSecrets / capacity;
 
   int get operationalCost => GameConfig.operationalCost(managedSecrets);
+
+  bool get isMaxInfrastructureLevel =>
+      infrastructureLevel >= GameConfig.maxInfrastructureLevel;
 
   /// Risiko kebocoran akibat tindakan ilegal dalam bentuk rasio 0–1
   double get leakRisk => GameConfig.illegalLeakRisk(illegalActionCount);

@@ -4,16 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../models/keeper.dart';
 import '../services/game_config.dart';
-import '../services/game_progress_store.dart';
+import '../services/game_session.dart';
 import '../services/game_state.dart';
-import '../utils/app_colors.dart';
 import '../utils/formatters.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
 import '../widgets/game_dialog.dart';
 import '../widgets/game_header.dart';
-import '../widgets/game_panel.dart';
-import 'preparation_screen.dart';
+import '../widgets/info_panel.dart';
+import '../routes/game_routes.dart';
 
 // Layar informasi permainan sebelum memulai atau melanjutkan sesi permainan.
 class GameOverviewScreen extends StatefulWidget {
@@ -52,23 +51,14 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
     setState(() => _isProcessing = true);
 
     if (restart) _game = GameState.initial(playerName: _player.name);
-    final game = _game;
-    final keeperName = _player.name;
+    final session = GameSession(_game);
 
     try {
       // Permainan dianggap dimulai sejak progres pertama disimpan
-      await GameProgressStore.save(keeperName, game);
+      await session.save();
       if (!mounted) return;
       setState(() => _isResume = true);
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PreparationScreen(
-            game: game,
-            onSave: (updatedGame) =>
-                GameProgressStore.save(keeperName, updatedGame),
-          ),
-        ),
-      );
+      await Navigator.of(context).push(GameRoutes.session(session));
     } catch (error) {
       debugPrint('Gagal membuka sesi persiapan: $error');
       if (mounted) {
@@ -118,7 +108,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            // Layar lebar  memakai dua kolom agar seluruh informasi tetap muat tanpa scroll.
+            // Layar lebar memakai dua kolom agar seluruh informasi tetap muat tanpa scroll.
             final twoColumns =
                 constraints.maxWidth > constraints.maxHeight &&
                 constraints.maxWidth >= r.dp(_twoColumnMinWidth);
@@ -167,11 +157,11 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
       children: [
         _buildHeader(),
         SizedBox(height: r.dp(14)),
-        _buildCityPanel(r),
+        _buildCityPanel(),
         SizedBox(height: r.dp(14)),
         _buildRivalPanels(r),
         SizedBox(height: r.dp(14)),
-        _buildPlayerPanel(r),
+        _buildPlayerPanel(),
         const Spacer(),
         _buildActions(),
       ],
@@ -192,7 +182,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildCityPanel(r),
+                    _buildCityPanel(),
                     SizedBox(height: r.dp(14)),
                     _buildRivalPanels(r),
                   ],
@@ -203,7 +193,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildPlayerPanel(r),
+                    _buildPlayerPanel(),
                     const Spacer(),
                     _buildActions(),
                   ],
@@ -223,61 +213,22 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
     );
   }
 
-  Widget _buildSectionTitle(String title, String trailing, Responsive r) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: r.dp(7)),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: r.sp(20),
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          Text(
-            trailing,
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: r.sp(16),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCityPanel(Responsive r) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildCityPanel() {
+    return GameInfoPanel(
+      title: 'Kondisi Kota',
+      trailing: '${_game.round}/${GameConfig.maxRounds} Putaran',
       children: [
-        _buildSectionTitle(
-          'Kondisi Kota',
-          '${_game.round}/${GameConfig.maxRounds} Putaran',
-          r,
+        GameInfoRow(
+          label: 'Total Koin',
+          value: AppFormatters.number(_game.totalCityCoins),
         ),
-        GamePanel(
-          padding: EdgeInsets.symmetric(
-            horizontal: r.dp(15),
-            vertical: r.dp(10),
-          ),
-          child: Column(
-            children: [
-              _InfoRow(
-                'Total Koin',
-                AppFormatters.number(_game.totalCityCoins),
-                r,
-              ),
-              _InfoRow('Jumlah Perusahaan', '${_game.activeCompanyCount}', r),
-              _InfoRow('Jumlah Keeper', '${_game.activeKeeperCount}', r),
-            ],
-          ),
+        GameInfoRow(
+          label: 'Jumlah Perusahaan',
+          value: '${_game.activeCompanyCount}',
+        ),
+        GameInfoRow(
+          label: 'Jumlah Keeper',
+          value: '${_game.activeKeeperCount}',
         ),
       ],
     );
@@ -291,61 +242,39 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
       children: [
         for (var i = 0; i < rivals.length; i++) ...[
           if (i > 0) SizedBox(height: r.dp(10)),
-          _buildKeeperPanel(rivals[i], r),
+          GameInfoPanel(
+            title: rivals[i].name,
+            children: [
+              GameInfoRow(
+                label: 'Jumlah Koin',
+                value: AppFormatters.number(rivals[i].coins),
+              ),
+              GameInfoRow(label: 'Reputasi', value: '${rivals[i].reputation}'),
+            ],
+          ),
         ],
       ],
     );
   }
 
-  Widget _buildKeeperPanel(Keeper keeper, Responsive r) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildPlayerPanel() {
+    return GameInfoPanel(
+      title: _player.name,
       children: [
-        _buildSectionTitle(keeper.name, '', r),
-        GamePanel(
-          padding: EdgeInsets.symmetric(
-            horizontal: r.dp(15),
-            vertical: r.dp(9),
-          ),
-          child: Column(
-            children: [
-              _InfoRow('Jumlah Koin', AppFormatters.number(keeper.coins), r),
-              _InfoRow('Reputasi', '${keeper.reputation}', r),
-            ],
-          ),
+        GameInfoRow(
+          label: 'Jumlah Koin',
+          value: AppFormatters.number(_player.coins),
         ),
-      ],
-    );
-  }
-
-  Widget _buildPlayerPanel(Responsive r) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildSectionTitle(_player.name, '', r),
-        GamePanel(
-          padding: EdgeInsets.symmetric(
-            horizontal: r.dp(15),
-            vertical: r.dp(10),
-          ),
-          child: Column(
-            children: [
-              _InfoRow('Jumlah Koin', AppFormatters.number(_player.coins), r),
-              _InfoRow('Reputasi', '${_player.reputation}', r),
-              _InfoRow('Jumlah Secret', '${_player.managedSecrets}', r),
-              _InfoRow('Kapasitas Secret', '${_player.capacity}', r),
-              _InfoRow(
-                'Biaya Operasional',
-                AppFormatters.number(_player.operationalCost),
-                r,
-              ),
-              _InfoRow(
-                'Risiko Kebocoran',
-                AppFormatters.percent(_player.leakRisk),
-                r,
-              ),
-            ],
-          ),
+        GameInfoRow(label: 'Reputasi', value: '${_player.reputation}'),
+        GameInfoRow(label: 'Jumlah Secret', value: '${_player.managedSecrets}'),
+        GameInfoRow(label: 'Kapasitas Secret', value: '${_player.capacity}'),
+        GameInfoRow(
+          label: 'Biaya Operasional',
+          value: AppFormatters.number(_player.operationalCost),
+        ),
+        GameInfoRow(
+          label: 'Risiko Kebocoran',
+          value: AppFormatters.percent(_player.leakRisk),
         ),
       ],
     );
@@ -369,44 +298,6 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
         ),
         continueButton,
       ],
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value, this.r);
-
-  final String label;
-  final String value;
-  final Responsive r;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: r.dp(2)),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: r.sp(13),
-              ),
-            ),
-          ),
-          SizedBox(width: r.dp(8)),
-          Text(
-            value,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: r.sp(14),
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

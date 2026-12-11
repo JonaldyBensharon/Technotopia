@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'preparation_screen.dart';
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
 
@@ -46,15 +47,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
     setState(() => _errorMessage = null);
     FocusScope.of(context).unfocus();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Nama Keeper "$keeperName" berhasil disimpan.'),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => PreparationScreen(keeperName: keeperName),
+      ),
+    );
   }
 
   @override
@@ -238,7 +235,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             letterSpacing: 0.3,
           ),
         ),
-        child: const Text('Mulai'),
+        child: const Text('Masuk'),
       ),
     );
   }

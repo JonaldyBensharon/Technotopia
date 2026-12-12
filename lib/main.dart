@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'screens/splash_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'utils/app_colors.dart';
 
@@ -31,7 +32,7 @@ class TechnotopiaApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      home: const WelcomeScreen(),
+      home: const SplashScreen(),
     );
   }
 }

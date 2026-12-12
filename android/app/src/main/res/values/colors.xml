@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warna latar jendela saat aplikasi mulai dimuat, senada dengan
+         latar krem pada antarmuka Flutter -->
+    <color name="launch_background">#FFE5B4</color>
+</resources>

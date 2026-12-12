@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../routes/game_routes.dart';
 import '../services/app_settings.dart';
 import '../services/game_audio.dart';
+import '../services/game_history_store.dart';
 import '../services/game_session.dart';
 import '../services/game_state.dart';
 import '../utils/app_colors.dart';
@@ -42,6 +43,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
   void initState() {
     super.initState();
     _session.exitRequested.addListener(_onExitRequested);
+    _recordHistory();
     // Dialog keluar dari layar sesi sebelumnya bisa sudah dikonfirmasi
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onExitRequested();
@@ -58,6 +60,14 @@ class _GameOverScreenState extends State<GameOverScreen> {
     await GameAudio.instance.play(
       isRecord ? GameSfx.success : GameSfx.gameover,
     );
+  }
+
+  Future<void> _recordHistory() async {
+    try {
+      await GameHistoryStore.record(_game);
+    } catch (error) {
+      debugPrint('Riwayat permainan gagal dicatat: $error');
+    }
   }
 
   @override

@@ -7,6 +7,7 @@ import '../services/app_settings.dart';
 import '../services/game_progress_store.dart';
 import '../services/game_state.dart';
 import 'game_overview_screen.dart';
+import 'history_screen.dart';
 import 'settings_screen.dart';
 import '../utils/app_colors.dart';
 import '../utils/formatters.dart';
@@ -425,25 +426,40 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
+  void _openHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
+    );
+  }
+
   Widget _buildStartAction() {
+    final historyButton = GameButton(
+      tone: GameButtonTone.accent,
+      onPressed: _isOpening ? null : _openHistory,
+      child: const Text('Riwayat'),
+    );
+    final startButton = GameButton(
+      onPressed: _startGame,
+      isLoading: _isOpening,
+      child: const Text('Masuk'),
+    );
+
+    // Tanpa sesi tersimpan: cukup Riwayat dan Masuk
     if (_lastKeeperName == null) {
-      return GameActionBar(
-        buttons: [
-          GameButton(
-            onPressed: _startGame,
-            isLoading: _isOpening,
-            child: const Text('Masuk'),
-          ),
-        ],
-      );
+      return GameActionBar(buttons: [historyButton, startButton]);
     }
 
-    return GameChoiceBar(
-      secondaryLabel: 'Lanjutkan',
-      onSecondary: _isOpening || _isResuming ? null : _resumeLastSession,
-      primaryLabel: 'Masuk',
-      onPrimary: _startGame,
-      isPrimaryLoading: _isOpening,
+    // Dengan sesi tersimpan: tambah aksi Lanjutkan
+    return GameActionBar(
+      buttons: [
+        historyButton,
+        GameButton(
+          tone: GameButtonTone.accent,
+          onPressed: _isOpening || _isResuming ? null : _resumeLastSession,
+          child: const Text('Lanjutkan'),
+        ),
+        startButton,
+      ],
     );
   }
 }

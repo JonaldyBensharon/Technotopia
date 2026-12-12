@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/keeper.dart';
 import '../services/game_progress_store.dart';
 import '../services/game_state.dart';
 import 'game_overview_screen.dart';
@@ -47,6 +48,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
     if (keeperName.characters.length < _minNameLength) {
       setState(() => _errorMessage = 'Nama minimal $_minNameLength karakter.');
+      return;
+    }
+    if (KeeperType.isNpcName(keeperName)) {
+      setState(() => _errorMessage = 'Nama ini tidak dapat digunakan.');
       return;
     }
 

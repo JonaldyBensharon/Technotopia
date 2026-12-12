@@ -8,14 +8,23 @@ enum KeeperType {
   player(initialPrice: 30),
 
   // Strategic Profit Optimizer (Altos): keuntungan optimal dengan cadangan keuangan
-  altos(initialPrice: 30),
+  altos(initialPrice: 30, npcName: 'Altos'),
 
   // Aggressive Market Competitor (Prion): merebut pasar dan memperbesar kapasitas
-  prion(initialPrice: 25);
+  prion(initialPrice: 25, npcName: 'Prion');
 
-  const KeeperType({required this.initialPrice});
+  const KeeperType({required this.initialPrice, this.npcName});
 
   final int initialPrice;
+
+  // null untuk Keeper pemain
+  final String? npcName;
+
+  // Nama Keeper NPC tidak boleh dipakai sebagai akun pemain
+  static bool isNpcName(String name) {
+    final normalized = name.trim().toLowerCase();
+    return values.any((type) => type.npcName?.toLowerCase() == normalized);
+  }
 
   bool get isNpc => this != KeeperType.player;
 }

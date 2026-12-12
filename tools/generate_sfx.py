@@ -4,7 +4,7 @@ import struct
 import wave
 from pathlib import Path
 
-OUT = Path(__file__).parent
+OUT = Path(__file__).resolve().parent.parent / "assets" / "sounds"
 SR = 22050  # sample rate
 
 

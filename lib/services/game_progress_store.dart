@@ -11,6 +11,7 @@ class GameProgressStore {
   GameProgressStore._();
 
   static const String _keyPrefix = 'technotopia.progress.';
+  static const String _lastKeeperKey = 'technotopia.lastKeeper';
 
   static final Map<String, String> _memoryCache = {};
   static SharedPreferences? _preferences;
@@ -53,18 +54,43 @@ class GameProgressStore {
     final raw = jsonEncode(game.toJson());
     _memoryCache[key] = raw;
 
+    // Penanda sesi terakhir agar tombol lanjut tampil di layar sambutan
+    final marker = keeperName.trim();
+    _memoryCache[_lastKeeperKey] = marker;
+
     final preferences = await _deviceStorage();
     if (preferences == null) return;
     try {
       final saved = await preferences.setString(key, raw);
       if (!saved) debugPrint('Progres Keeper tidak tersimpan pada perangkat.');
+      await preferences.setString(_lastKeeperKey, marker);
     } catch (error, stackTrace) {
       _markDeviceStorageUnavailable(error, stackTrace);
     }
   }
 
-  static Future<void> remove(String keeperName) =>
-      _removeRaw(_keyFor(keeperName));
+  static Future<void> remove(String keeperName) async {
+    await _removeRaw(_keyFor(keeperName));
+    final marker = await _readRaw(_lastKeeperKey);
+    if (marker != null &&
+        marker.isNotEmpty &&
+        accountIdOf(marker) == accountIdOf(keeperName)) {
+      await _removeRaw(_lastKeeperKey);
+    }
+  }
+
+  // Nama Keeper dari sesi terakhir yang masih dapat dilanjutkan
+  // Mengembalikan null dan membersihkan penanda bila progres sudah tidak ada
+  static Future<String?> lastPlayableKeeper() async {
+    final marker = await _readRaw(_lastKeeperKey);
+    if (marker == null || marker.isEmpty) return null;
+    final game = await load(marker);
+    if (game == null) {
+      await _removeRaw(_lastKeeperKey);
+      return null;
+    }
+    return game.player.name;
+  }
 
   static Future<SharedPreferences?> _deviceStorage() async {
     if (!_deviceStorageAvailable) return null;

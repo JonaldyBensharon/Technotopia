@@ -24,12 +24,84 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   final TextEditingController _nameController = TextEditingController();
   String? _errorMessage;
+  String? _lastKeeperName;
   bool _isOpening = false;
+  bool _isResuming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLastKeeperName();
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
     super.dispose();
+  }
+
+  // Menampilkan tombol lanjut bila sesi terakhir masih tersimpan
+  // null menghapus penanda lama saat progres sudah tidak ada
+  Future<void> _loadLastKeeperName() async {
+    String? name;
+    try {
+      name = await GameProgressStore.lastPlayableKeeper();
+    } catch (error, stackTrace) {
+      debugPrint('Gagal membaca sesi terakhir: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+    if (!mounted) return;
+    final playable = name != null && name.isNotEmpty ? name : null;
+    if (playable != _lastKeeperName) {
+      setState(() => _lastKeeperName = playable);
+    }
+  }
+
+  Future<void> _resumeLastSession() async {
+    if (_isOpening || _isResuming) return;
+    final keeperName = _lastKeeperName;
+    if (keeperName == null) return;
+
+    setState(() => _isResuming = true);
+    FocusScope.of(context).unfocus();
+
+    GameState? savedGame;
+    try {
+      savedGame = await GameProgressStore.load(keeperName);
+    } catch (error, stackTrace) {
+      debugPrint('Gagal memuat sesi terakhir: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+    if (!mounted) return;
+
+    if (savedGame == null) {
+      setState(() {
+        _lastKeeperName = null;
+        _isResuming = false;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Sesi terakhir tidak ditemukan.'),
+          ),
+        );
+      return;
+    }
+
+    setState(() => _isResuming = false);
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (context) => GameOverviewScreen(
+              game: savedGame,
+              isResume: true,
+            ),
+          ),
+        )
+        // Perbarui penanda ketika pemain kembali ke layar sambutan
+        .then((_) => _loadLastKeeperName());
   }
 
   void _onNameChanged(String value) {
@@ -42,7 +114,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Future<void> _startGame() async {
-    if (_isOpening) return;
+    if (_isOpening || _isResuming) return;
     final keeperName = _nameController.text.trim();
 
     if (keeperName.characters.length < _minNameLength) {
@@ -85,14 +157,17 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         );
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => GameOverviewScreen(
-          game: game,
-          isResume: savedGame != null,
-        ),
-      ),
-    );
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (context) => GameOverviewScreen(
+              game: game,
+              isResume: savedGame != null,
+            ),
+          ),
+        )
+        // Perbarui penanda ketika pemain kembali ke layar sambutan
+        .then((_) => _loadLastKeeperName());
 
     // Kolom nama dikosongkan setelah masuk
     setState(_nameController.clear);
@@ -152,6 +227,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           SizedBox(height: r.dp(15)),
                           const _GuideCard(),
                           const Spacer(),
+                          if (_lastKeeperName != null) ...[
+                            _buildResumeNotice(r),
+                            SizedBox(height: r.dp(12)),
+                          ],
                           _buildNameField(r),
                           _buildStartAction(),
                         ],
@@ -260,15 +339,55 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
+  Widget _buildResumeNotice(Responsive r) {
+    final name = _lastKeeperName;
+    if (name == null) return const SizedBox.shrink();
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(r.dp(16), r.dp(12), r.dp(16), r.dp(12)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.border, width: 1.2),
+        borderRadius: BorderRadius.circular(r.dp(12)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.history, size: r.dp(22), color: AppColors.primary),
+          SizedBox(width: r.dp(10)),
+          Expanded(
+            child: Text(
+              'Sesi "$name" masih tersimpan dan dapat dilanjutkan.',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: r.sp(13),
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStartAction() {
-    return GameActionBar(
-      buttons: [
-        GameButton(
-          onPressed: _startGame,
-          isLoading: _isOpening,
-          child: const Text('Masuk'),
-        ),
-      ],
+    if (_lastKeeperName == null) {
+      return GameActionBar(
+        buttons: [
+          GameButton(
+            onPressed: _startGame,
+            isLoading: _isOpening,
+            child: const Text('Masuk'),
+          ),
+        ],
+      );
+    }
+
+    return GameChoiceBar(
+      secondaryLabel: 'Lanjutkan',
+      onSecondary: _isOpening || _isResuming ? null : _resumeLastSession,
+      primaryLabel: 'Masuk',
+      onPrimary: _startGame,
+      isPrimaryLoading: _isOpening,
     );
   }
 }

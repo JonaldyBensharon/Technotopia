@@ -3,14 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../services/app_settings.dart';
 import '../services/game_progress_store.dart';
 import '../services/game_state.dart';
 import 'game_overview_screen.dart';
-import 'history_screen.dart';
-import 'settings_screen.dart';
 import '../utils/app_colors.dart';
-import '../utils/formatters.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
 
@@ -28,84 +24,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   final TextEditingController _nameController = TextEditingController();
   String? _errorMessage;
-  String? _lastKeeperName;
   bool _isOpening = false;
-  bool _isResuming = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadLastKeeperName();
-  }
 
   @override
   void dispose() {
     _nameController.dispose();
     super.dispose();
-  }
-
-  // Menampilkan tombol lanjut bila sesi terakhir masih tersimpan
-  // null menghapus penanda lama saat progres sudah tidak ada
-  Future<void> _loadLastKeeperName() async {
-    String? name;
-    try {
-      name = await GameProgressStore.lastPlayableKeeper();
-    } catch (error, stackTrace) {
-      debugPrint('Gagal membaca sesi terakhir: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
-    if (!mounted) return;
-    final playable = name != null && name.isNotEmpty ? name : null;
-    if (playable != _lastKeeperName) {
-      setState(() => _lastKeeperName = playable);
-    }
-  }
-
-  Future<void> _resumeLastSession() async {
-    if (_isOpening || _isResuming) return;
-    final keeperName = _lastKeeperName;
-    if (keeperName == null) return;
-
-    setState(() => _isResuming = true);
-    FocusScope.of(context).unfocus();
-
-    GameState? savedGame;
-    try {
-      savedGame = await GameProgressStore.load(keeperName);
-    } catch (error, stackTrace) {
-      debugPrint('Gagal memuat sesi terakhir: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
-    if (!mounted) return;
-
-    if (savedGame == null) {
-      setState(() {
-        _lastKeeperName = null;
-        _isResuming = false;
-      });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text('Sesi terakhir tidak ditemukan.'),
-          ),
-        );
-      return;
-    }
-
-    setState(() => _isResuming = false);
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute<void>(
-            builder: (context) => GameOverviewScreen(
-              game: savedGame!,
-              isResume: true,
-            ),
-          ),
-        )
-        // Perbarui penanda ketika pemain kembali ke layar sambutan
-        .then((_) => _loadLastKeeperName());
   }
 
   void _onNameChanged(String value) {
@@ -118,7 +42,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Future<void> _startGame() async {
-    if (_isOpening || _isResuming) return;
+    if (_isOpening) return;
     final keeperName = _nameController.text.trim();
 
     if (keeperName.characters.length < _minNameLength) {
@@ -161,17 +85,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         );
     }
 
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute<void>(
-            builder: (context) => GameOverviewScreen(
-              game: game,
-              isResume: savedGame != null,
-            ),
-          ),
-        )
-        // Perbarui penanda ketika pemain kembali ke layar sambutan
-        .then((_) => _loadLastKeeperName());
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => GameOverviewScreen(
+          game: game,
+          isResume: savedGame != null,
+        ),
+      ),
+    );
 
     // Kolom nama dikosongkan setelah masuk
     setState(_nameController.clear);
@@ -186,119 +107,62 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Stack(
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final contentWidth = math.max(
-                  0.0,
-                  math.min(
-                    constraints.maxWidth - (horizontalPadding * 2),
-                    r.maxContentWidth,
-                  ),
-                );
-                final minContentHeight = math.max(
-                  0.0,
-                  constraints.maxHeight - topPadding - bottomPadding,
-                );
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final contentWidth = math.max(
+              0.0,
+              math.min(
+                constraints.maxWidth - (horizontalPadding * 2),
+                r.maxContentWidth,
+              ),
+            );
+            final minContentHeight = math.max(
+              0.0,
+              constraints.maxHeight - topPadding - bottomPadding,
+            );
 
-                return SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    topPadding,
-                    horizontalPadding,
-                    bottomPadding,
-                  ),
-                  child: Center(
-                    child: SizedBox(
-                      width: contentWidth,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: minContentHeight),
-                        child: IntrinsicHeight(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const _AppLogo(),
-                              SizedBox(height: r.dp(15)),
-                              Text(
-                                'Permainan Simulasi\nPengelolaan Sumber Daya',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: r.sp(18),
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              SizedBox(height: r.dp(15)),
-                              const _GuideCard(),
-                              const Spacer(),
-                              _buildHighScoreNotice(r),
-                              if (_lastKeeperName != null) ...[
-                                SizedBox(height: r.dp(12)),
-                                _buildResumeNotice(r),
-                              ],
-                              SizedBox(height: r.dp(12)),
-                              _buildNameField(r),
-                              _buildStartAction(),
-                            ],
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                topPadding,
+                horizontalPadding,
+                bottomPadding,
+              ),
+              child: Center(
+                child: SizedBox(
+                  width: contentWidth,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: minContentHeight),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const _AppLogo(),
+                          SizedBox(height: r.dp(15)),
+                          Text(
+                            'Permainan Simulasi\nPengelolaan Sumber Daya',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: r.sp(18),
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
+                          SizedBox(height: r.dp(15)),
+                          const _GuideCard(),
+                          const Spacer(),
+                          _buildNameField(r),
+                          _buildStartAction(),
+                        ],
                       ),
                     ),
                   ),
-                );
-              },
-            ),
-            Positioned(
-              top: r.dp(4),
-              right: r.dp(4),
-              child: IconButton(
-                onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => const SettingsScreen(),
-                    ),
-                  );
-                  // Perbarui skor tertinggi bila berubah di layar pengaturan
-                  if (mounted) setState(() {});
-                },
-                icon: Icon(Icons.settings, size: r.dp(26)),
-                color: AppColors.primary,
-                tooltip: 'Pengaturan',
+                ),
               ),
-            ),
-          ],
+            );
+          },
         ),
-      ),
-    );
-  }
-
-  Widget _buildHighScoreNotice(Responsive r) {
-    final highScore = AppSettings.instance.highScore;
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(r.dp(16), r.dp(10), r.dp(16), r.dp(10)),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border.all(color: AppColors.border, width: 1.2),
-        borderRadius: BorderRadius.circular(r.dp(12)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.emoji_events, size: r.dp(20), color: AppColors.coin),
-          SizedBox(width: r.dp(10)),
-          Expanded(
-            child: Text(
-              'Skor Tertinggi: ${AppFormatters.number(highScore)}',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: r.sp(13),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -396,69 +260,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Widget _buildResumeNotice(Responsive r) {
-    final name = _lastKeeperName;
-    if (name == null) return const SizedBox.shrink();
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(r.dp(16), r.dp(12), r.dp(16), r.dp(12)),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border.all(color: AppColors.border, width: 1.2),
-        borderRadius: BorderRadius.circular(r.dp(12)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.history, size: r.dp(22), color: AppColors.primary),
-          SizedBox(width: r.dp(10)),
-          Expanded(
-            child: Text(
-              'Sesi "$name" masih tersimpan dan dapat dilanjutkan.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: r.sp(13),
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openHistory() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
-    );
-  }
-
   Widget _buildStartAction() {
-    final historyButton = GameButton(
-      tone: GameButtonTone.accent,
-      onPressed: _isOpening ? null : _openHistory,
-      child: const Text('Riwayat'),
-    );
-    final startButton = GameButton(
-      onPressed: _startGame,
-      isLoading: _isOpening,
-      child: const Text('Masuk'),
-    );
-
-    // Tanpa sesi tersimpan: cukup Riwayat dan Masuk
-    if (_lastKeeperName == null) {
-      return GameActionBar(buttons: [historyButton, startButton]);
-    }
-
-    // Dengan sesi tersimpan: tambah aksi Lanjutkan
     return GameActionBar(
       buttons: [
-        historyButton,
         GameButton(
-          tone: GameButtonTone.accent,
-          onPressed: _isOpening || _isResuming ? null : _resumeLastSession,
-          child: const Text('Lanjutkan'),
+          onPressed: _startGame,
+          isLoading: _isOpening,
+          child: const Text('Masuk'),
         ),
-        startButton,
       ],
     );
   }

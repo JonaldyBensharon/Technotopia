@@ -3,9 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../routes/game_routes.dart';
-import '../services/app_settings.dart';
-import '../services/game_audio.dart';
-import '../services/game_history_store.dart';
 import '../services/game_session.dart';
 import '../services/game_state.dart';
 import '../utils/app_colors.dart';
@@ -32,9 +29,6 @@ class _GameOverScreenState extends State<GameOverScreen> {
   // Filter pemeringkatan menentukan urutan dan pemenang bila tidak ada pemenang langsung
   bool _sortByReputation = true;
 
-  // Penanda rekor baru ditampilkan setelah skor berhasil disimpan
-  bool _isNewRecord = false;
-
   GameSession get _session => widget.session;
 
   GameState get _game => _session.game;
@@ -43,31 +37,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
   void initState() {
     super.initState();
     _session.exitRequested.addListener(_onExitRequested);
-    _recordHistory();
-    // Dialog keluar dari layar sesi sebelumnya bisa sudah dikonfirmasi
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _onExitRequested();
-      _submitHighScore();
-    });
-  }
-
-  // Menyimpan reputasi akhir sebagai skor tertinggi bila memecahkan rekor
-  Future<void> _submitHighScore() async {
-    final score = _game.player.reputation;
-    final isRecord = await AppSettings.instance.submitScore(score);
-    if (!mounted) return;
-    setState(() => _isNewRecord = isRecord);
-    await GameAudio.instance.play(
-      isRecord ? GameSfx.success : GameSfx.gameover,
-    );
-  }
-
-  Future<void> _recordHistory() async {
-    try {
-      await GameHistoryStore.record(_game);
-    } catch (error) {
-      debugPrint('Riwayat permainan gagal dicatat: $error');
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onExitRequested());
   }
 
   @override
@@ -130,18 +100,18 @@ class _GameOverScreenState extends State<GameOverScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _buildHeader(r),
-                            SizedBox(height: r.dp(10)),
-                            _buildOutcomePanel(r),
                             SizedBox(height: r.dp(12)),
+                            _buildOutcomePanel(r),
+                            SizedBox(height: r.dp(15)),
                             KeeperLeaderboard(
                               game: _game,
                               sortByReputation: _sortByReputation,
                               onSortChanged: (value) =>
                                   setState(() => _sortByReputation = value),
                             ),
-                            SizedBox(height: r.dp(12)),
+                            SizedBox(height: r.dp(15)),
                             _buildCityPanel(),
-                            SizedBox(height: r.dp(12)),
+                            SizedBox(height: r.dp(15)),
                             _buildAchievementPanel(),
                             const Spacer(),
                             GameActionBar(
@@ -187,28 +157,6 @@ class _GameOverScreenState extends State<GameOverScreen> {
       title: _game.gameOverTitle,
       message: _game.gameOverMessage,
       footer: [
-        if (_isNewRecord) ...[
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: r.dp(12),
-              vertical: r.dp(8),
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.coin,
-              borderRadius: BorderRadius.circular(r.dp(10)),
-            ),
-            child: Text(
-              'Rekor Baru! Skor tertinggi: ${AppFormatters.number(_game.player.reputation)}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.primary,
-                fontSize: r.sp(14),
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          SizedBox(height: r.dp(10)),
-        ],
         SizedBox(height: r.dp(8)),
         Text(
           'Pemenang:',

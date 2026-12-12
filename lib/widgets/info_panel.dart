@@ -22,14 +22,17 @@ class GameSectionTitle extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: r.sp(20),
-                fontWeight: FontWeight.w800,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                title,
+                maxLines: 1,
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: r.sp(20),
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),

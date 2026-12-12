@@ -158,7 +158,9 @@ class SessionFrame extends StatefulWidget {
   final Widget header;
   final SessionStatusBar statusBar;
 
-  // Isi layar; boleh memakai Spacer agar tombol aksi berada di bagian bawah
+  // Isi layar
+  // Spacer pertama (langsung di daftar ini) memisahkan konten atas
+  // dan bagian bawah (tombol aksi) yang selalu menempel di dasar layar
   final List<Widget> children;
 
   // Tidak null: indikator proses ditampilkan di atas seluruh layar
@@ -199,6 +201,15 @@ class _SessionFrameState extends State<SessionFrame> {
     final bottomPadding = r.dp(12);
     final busyLabel = widget.busyLabel;
 
+    // Spacer pertama menandai batas konten atas dan konten bawah
+    final spacerIndex = widget.children.indexWhere((child) => child is Spacer);
+    final topChildren = spacerIndex < 0
+        ? widget.children
+        : widget.children.sublist(0, spacerIndex);
+    final bottomChildren = spacerIndex < 0
+        ? const <Widget>[]
+        : widget.children.sublist(spacerIndex + 1);
+
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
@@ -234,18 +245,32 @@ class _SessionFrameState extends State<SessionFrame> {
                         child: ConstrainedBox(
                           constraints:
                               BoxConstraints(minHeight: minContentHeight),
-                          child: IntrinsicHeight(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                widget.header,
-                                SizedBox(height: r.dp(6)),
-                                widget.statusBar
-                                    .withPillKeys(_timerKey, _roundKey),
-                                SizedBox(height: r.dp(12)),
-                                ...widget.children,
-                              ],
-                            ),
+                          child: Column(
+                            mainAxisAlignment:
+                                MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.stretch,
+                                children: [
+                                  widget.header,
+                                  SizedBox(height: r.dp(6)),
+                                  widget.statusBar
+                                      .withPillKeys(_timerKey, _roundKey),
+                                  SizedBox(height: r.dp(12)),
+                                  ...topChildren,
+                                ],
+                              ),
+                              if (bottomChildren.isNotEmpty)
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: bottomChildren,
+                                ),
+                            ],
                           ),
                         ),
                       ),

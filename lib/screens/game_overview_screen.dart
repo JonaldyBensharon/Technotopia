@@ -219,10 +219,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
     return GameHeader(
       onBack: _isProcessing ? null : () => Navigator.of(context).pop(),
       backTooltip: 'Kembali',
-      action: GameHeaderAction(
-        label: 'Statistik',
-        icon: Icons.bar_chart_rounded,
-        tooltip: 'Statistik',
+      action: GameHeaderAction.statistics(
         onPressed: _isProcessing ? null : _openStatistics,
       ),
     );

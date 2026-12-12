@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,6 +9,7 @@ import '../utils/app_colors.dart';
 import '../utils/formatters.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
+import '../widgets/game_header.dart';
 import '../widgets/info_panel.dart';
 import '../widgets/keeper_leaderboard.dart';
 import '../widgets/session_frame.dart';
@@ -26,6 +26,10 @@ class GameOverScreen extends StatefulWidget {
 
 class _GameOverScreenState extends State<GameOverScreen> {
   bool _isLeaving = false;
+  bool _isOpeningStatistics = false;
+
+  // Pencatatan hasil permainan ke riwayat statistik
+  late final Future<void> _recording;
 
   // Filter pemeringkatan menentukan urutan dan pemenang bila tidak ada pemenang langsung
   bool _sortByReputation = true;
@@ -37,7 +41,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_session.recordResult());
+    _recording = _session.recordResult();
     _session.exitRequested.addListener(_onExitRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onExitRequested());
   }
@@ -60,6 +64,19 @@ class _GameOverScreenState extends State<GameOverScreen> {
     if (_isLeaving) return;
     setState(() => _isLeaving = true);
     await GameRoutes.returnToNewGameOverview(context, _session);
+  }
+
+  // Hasil permainan yang selesai dicatat lebih dulu agar ikut terhitung
+  Future<void> _openStatistics() async {
+    if (_isOpeningStatistics || _isLeaving) return;
+    _isOpeningStatistics = true;
+    await _recording;
+    if (mounted && !_isLeaving) {
+      await Navigator.of(context).push(
+        GameRoutes.statistics(_session.keeperName),
+      );
+    }
+    _isOpeningStatistics = false;
   }
 
   @override
@@ -105,7 +122,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _buildHeader(r),
+                              _buildHeader(),
                               SizedBox(height: r.dp(12)),
                               _buildOutcomePanel(r),
                               SizedBox(height: r.dp(15)),
@@ -143,17 +160,11 @@ class _GameOverScreenState extends State<GameOverScreen> {
     );
   }
 
-  Widget _buildHeader(Responsive r) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: r.dp(5)),
-      child: Text(
-        'Permainan Berakhir',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: AppColors.primary,
-          fontSize: r.sp(24),
-          fontWeight: FontWeight.w800,
-        ),
+  Widget _buildHeader() {
+    return GameHeader.titleOnly(
+      title: 'Permainan Berakhir',
+      action: GameHeaderAction.statistics(
+        onPressed: _isLeaving ? null : _openStatistics,
       ),
     );
   }

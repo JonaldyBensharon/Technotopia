@@ -273,7 +273,7 @@ Future<void> showLeaveSessionDialog(
     title: 'Apakah Anda yakin ingin keluar?',
     message: timerRunning
         ? 'Timer putaran tetap berjalan selama kotak dialog ini terbuka. '
-            'Timer dihentikan setelah Anda keluar.'
+              'Timer dihentikan setelah Anda keluar.'
         : null,
     leading: const GameDialogAction(
       child: Text('Kembali'),
@@ -287,4 +287,32 @@ Future<void> showLeaveSessionDialog(
     ),
   );
   if (leave == true) session.exitRequested.value = true;
+}
+
+// Dialog konfirmasi mengakhiri permainan
+// Mengembalikan true hanya bila pemain mengonfirmasi
+Future<bool> showEndGameDialog(
+  BuildContext context,
+  GameSession session,
+) async {
+  if (session.dialogOpen.value) return false;
+
+  final confirmed = await showGameDialog<bool>(
+    context,
+    shade: session.dialogOpen,
+    title: 'Akhiri permainan?',
+    message:
+        'Apakah Anda yakin ingin mengakhiri permainan ini?',
+    leading: const GameDialogAction(
+      child: Text('Batal'),
+      tone: GameButtonTone.danger,
+      value: false,
+    ),
+    trailing: const GameDialogAction(
+      child: Text('Akhiri'),
+      tone: GameButtonTone.primary,
+      value: true,
+    ),
+  );
+  return confirmed == true;
 }

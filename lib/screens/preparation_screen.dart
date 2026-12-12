@@ -10,6 +10,7 @@ import '../utils/app_colors.dart';
 import '../utils/formatters.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
+import '../widgets/game_dialog.dart';
 import '../widgets/game_header.dart';
 import '../widgets/game_panel.dart';
 import '../widgets/game_stepper.dart';
@@ -33,7 +34,7 @@ class PreparationScreen extends StatefulWidget {
 class _PreparationScreenState extends State<PreparationScreen>
     with WidgetsBindingObserver, SessionScreenMixin<PreparationScreen> {
   // Lama indikator proses ditampilkan saat pengamat memulai putaran
-  static const Duration _roundTransitionDuration = Duration(milliseconds: 1500);
+  static const Duration _roundTransitionDuration = Duration(milliseconds: 1000);
 
   late final GameState _game;
   late final TextEditingController _priceController;
@@ -241,23 +242,26 @@ class _PreparationScreenState extends State<PreparationScreen>
     );
   }
 
-  Future<void> _endObserverGame() async {
-    if (!_isObserverMode || isLeaving || _isStartingRound) return;
+    Future<void> _endObserverGame() async {
+      if (!_isObserverMode || isLeaving || _isStartingRound || _isSessionClosed) {
+        return;
+      }
 
-    isLeaving = true;
-    countdown?.pause();
-    _game.endAfterPlayerElimination();
-    _game.remainingTimerMilliseconds = null;
+      final confirmed = await _openActionDialog(
+        () => showEndGameDialog(context, session),
+      );
+      if (confirmed != true ||
+          !mounted ||
+          isLeaving ||
+          _isStartingRound ||
+          _isSessionClosed) {
+        return;
+      }
 
-    try {
-      await widget.session.save();
-    } catch (_) {
-      // Kondisi akhir tetap ditampilkan meskipun penyimpanan perangkat gagal.
+      isLeaving = true;
+      countdown?.pause();
+      await GameRoutes.endEliminatedGame(context, session);
     }
-
-    if (!mounted) return;
-    GameRoutes.replaceSession(context, widget.session);
-  }
 
   Future<void> _startRound({bool alreadyClosed = false}) async {
     if (_isStartingRound || isLeaving) return;
@@ -280,7 +284,7 @@ class _PreparationScreenState extends State<PreparationScreen>
     setState(() {
       _isSessionClosed = true;
       if (_isObserverMode) {
-        _busyLabel = 'Menjalankan Putaran ${_game.round}...';
+        _busyLabel = 'Menjalankan Putaran Ke-${_game.round}';
       }
     });
 

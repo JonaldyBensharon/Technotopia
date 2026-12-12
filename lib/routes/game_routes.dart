@@ -50,4 +50,41 @@ abstract final class GameRoutes {
       ),
     );
   }
+
+  // Pemain yang tereliminasi mengakhiri permainan
+  // Permainan ditandai berakhir dan disimpan, lalu pemain melihat layar permainan berakhir
+  // Progres baru dihapus saat pemain menekan tombol kembali pada layar tersebut
+  static Future<void> endEliminatedGame(
+    BuildContext context,
+    GameSession session,
+  ) async {
+    session.game.endAfterElimination();
+    try {
+      await session.save();
+    } catch (error) {
+      debugPrint('Progres gagal disimpan: $error');
+    }
+    if (!context.mounted) return;
+    replaceSession(context, session);
+  }
+
+  // Mengakhiri sesi
+  // progres dihapus lalu pemain kembali ke overview permainan baru
+  // Dipakai pada tombol kembali di layar permainan berakhir
+  static Future<void> returnToNewGameOverview(
+    BuildContext context,
+    GameSession session,
+  ) async {
+    final navigator = Navigator.of(context);
+    final keeperName = session.keeperName;
+    try {
+      await session.discard();
+    } catch (error) {
+      debugPrint('Progres gagal dihapus: $error');
+    }
+    navigator.pushAndRemoveUntil(
+      newGameOverview(keeperName),
+      (route) => route.isFirst,
+    );
+  }
 }

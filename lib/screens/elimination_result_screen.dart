@@ -6,6 +6,7 @@ import '../services/game_session.dart';
 import '../services/game_state.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
+import '../widgets/game_dialog.dart';
 import '../widgets/game_header.dart';
 import '../widgets/info_panel.dart';
 import '../widgets/round_report_panels.dart';
@@ -48,20 +49,16 @@ class _EliminationResultScreenState extends State<EliminationResultScreen>
   Future<void> persistProgress() => widget.session.save();
 
   // Mengakhiri permainan
-  // progres dihapus dan pemain kembali ke overview awal untuk dapat memulai permainan baru
+  // pemain diarahkan ke layar permainan berakhir untuk melihat hasil akhir
   Future<void> _endGame() async {
     if (_isProcessing || isLeaving) return;
+
+    final confirmed = await showEndGameDialog(context, session);
+    if (!confirmed || !mounted || _isProcessing || isLeaving) return;
+
     setState(() => _isProcessing = true);
     isLeaving = true;
-
-    _game.endAfterPlayerElimination();
-    try {
-      await widget.session.save();
-    } catch (error) {
-      debugPrint('Progres gagal disimpan: $error');
-    }
-    if (!mounted) return;
-    GameRoutes.replaceSession(context, widget.session);
+    await GameRoutes.endEliminatedGame(context, session);
   }
 
   Future<void> _continueAsObserver() async {

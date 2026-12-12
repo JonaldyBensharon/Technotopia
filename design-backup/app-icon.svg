@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" font-family="Roboto, Arial, sans-serif">
   <!-- Ikon aplikasi Technotopia — master 1024x1024 (tanpa alpha) -->
-  <rect width="1024" height="1024" fill="#FFE5B4"/>
+  <rect width="1024" height="1024" fill="#FFFDD0"/>
 
   <!-- Kotak navy membulat -->
-  <rect x="192" y="192" width="640" height="640" rx="140" fill="#192A3A"/>
+  <rect x="192" y="192" width="640" height="640" rx="140" fill="#182B3A"/>
 
   <!-- Huruf T (geometris: bilah atas + batang) -->
   <rect x="362" y="333" width="300" height="72" rx="12" fill="#FFFFFF"/>
   <rect x="476" y="405" width="72" height="210" rx="12" fill="#FFFFFF"/>
 
   <!-- Aksen oranye -->
-  <rect x="427" y="655" width="170" height="36" rx="18" fill="#F2B544"/>
+  <rect x="427" y="655" width="170" height="36" rx="18" fill="#F9C23C"/>
 </svg>

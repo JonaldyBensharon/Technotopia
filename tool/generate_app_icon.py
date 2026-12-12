@@ -10,10 +10,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 # Palet merek Technotopia (lib/utils/app_colors.dart)
-CREAM = (255, 229, 180, 255)  # 0xFFFFE5B4 background
-NAVY = (25, 42, 58, 255)  # 0xFF192A3A primary
+CREAM = (255, 253, 208, 255)  # 0xFFFFFDD0 background
+NAVY = (24, 43, 58, 255)  # 0xFF182B3A primary
 WHITE = (255, 255, 255, 255)  # 0xFFFFFFFF onPrimary
-ORANGE = (242, 181, 68, 255)  # 0xFFF2B544 coin
+ORANGE = (249, 194, 60, 255)  # 0xFFF9C23C coin
 
 BASE = 1024
 SUPERSAMPLE = 4

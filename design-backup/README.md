@@ -22,11 +22,11 @@ aplikasi tersimpan di file desain yang sama dengan Welcome Screen
 
 ## Palet warna (dari `lib/utils/app_colors.dart`)
 
-- Background krem: `#FFE5B4`
-- Primary navy: `#192A3A`
-- Teks sekunder: `#4A5866`
-- Teks hint: `#8A939C`
-- Aksen oranye (koin): `#F2B544`
+- Background krem: `#FFFDD0`
+- Primary navy: `#182B3A`
+- Teks sekunder: `#374151`
+- Teks hint: `#64748B`
+- Aksen oranye (koin): `#F9C23C`
 
 ## Spesifikasi animasi splash (tidak terekspor ke SVG)
 

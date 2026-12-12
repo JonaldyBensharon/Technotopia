@@ -2,5 +2,5 @@
 <resources>
     <!-- Warna latar jendela saat aplikasi mulai dimuat, senada dengan
          latar krem pada antarmuka Flutter -->
-    <color name="launch_background">#FFE5B4</color>
+    <color name="launch_background">#FFFDD0</color>
 </resources>

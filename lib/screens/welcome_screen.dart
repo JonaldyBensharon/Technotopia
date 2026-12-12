@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../services/game_progress_store.dart';
 import '../services/game_state.dart';
 import 'game_overview_screen.dart';
+import 'history_screen.dart';
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
@@ -260,9 +261,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
+  void _openHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
+    );
+  }
+
   Widget _buildStartAction() {
     return GameActionBar(
       buttons: [
+        GameButton(
+          tone: GameButtonTone.accent,
+          onPressed: _isOpening ? null : _openHistory,
+          child: const Text('Riwayat'),
+        ),
         GameButton(
           onPressed: _startGame,
           isLoading: _isOpening,
@@ -271,7 +283,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       ],
     );
   }
-}
 
 class _AppLogo extends StatelessWidget {
   const _AppLogo();

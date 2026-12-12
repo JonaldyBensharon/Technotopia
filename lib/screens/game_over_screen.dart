@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../routes/game_routes.dart';
@@ -23,6 +25,9 @@ class GameOverScreen extends StatefulWidget {
 
 class _GameOverScreenState extends State<GameOverScreen> {
   bool _isLeaving = false;
+
+  // Filter pemeringkatan menentukan urutan dan pemenang bila tidak ada pemenang langsung
+  bool _sortByReputation = true;
 
   GameSession get _session => widget.session;
 
@@ -53,24 +58,14 @@ class _GameOverScreenState extends State<GameOverScreen> {
   Future<void> _returnToOverview() async {
     if (_isLeaving) return;
     setState(() => _isLeaving = true);
-
-    final keeperName = _session.keeperName;
-    try {
-      await _session.discard();
-    } catch (error) {
-      debugPrint('Progres gagal dihapus: $error');
-    }
-    if (!mounted) return;
-
-    Navigator.of(context).pushAndRemoveUntil(
-      GameRoutes.newGameOverview(keeperName),
-      (route) => route.isFirst,
-    );
+    await GameRoutes.returnToNewGameOverview(context, _session);
   }
 
   @override
   Widget build(BuildContext context) {
     final r = Responsive.of(context);
+    final topPadding = r.dp(8);
+    final bottomPadding = r.dp(12);
 
     return PopScope(
       canPop: false,
@@ -81,37 +76,61 @@ class _GameOverScreenState extends State<GameOverScreen> {
         body: DialogShade(
           listenable: _session.dialogOpen,
           child: SafeArea(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                r.dp(16),
-                r.dp(8),
-                r.dp(16),
-                r.dp(16),
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: r.maxContentWidth),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildHeader(r),
-                      SizedBox(height: r.dp(12)),
-                      _buildOutcomePanel(r),
-                      SizedBox(height: r.dp(16)),
-                      KeeperLeaderboard(game: _game),
-                      SizedBox(height: r.dp(16)),
-                      _buildCityPanel(),
-                      SizedBox(height: r.dp(16)),
-                      _buildAchievementPanel(),
-                      SizedBox(height: r.dp(20)),
-                      GameButton(
-                        onPressed: _isLeaving ? null : _returnToOverview,
-                        child: const Text('Kembali'),
-                      ),
-                    ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final minHeight = math.max(
+                  0.0,
+                  constraints.maxHeight - topPadding - bottomPadding,
+                );
+
+                return SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    r.dp(16),
+                    topPadding,
+                    r.dp(16),
+                    bottomPadding,
                   ),
-                ),
-              ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: r.maxContentWidth,
+                        minHeight: minHeight,
+                      ),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildHeader(r),
+                            SizedBox(height: r.dp(10)),
+                            _buildOutcomePanel(r),
+                            SizedBox(height: r.dp(12)),
+                            KeeperLeaderboard(
+                              game: _game,
+                              sortByReputation: _sortByReputation,
+                              onSortChanged: (value) =>
+                                  setState(() => _sortByReputation = value),
+                            ),
+                            SizedBox(height: r.dp(12)),
+                            _buildCityPanel(),
+                            SizedBox(height: r.dp(12)),
+                            _buildAchievementPanel(),
+                            const Spacer(),
+                            GameActionBar(
+                              buttons: [
+                                GameButton(
+                                  onPressed:
+                                      _isLeaving ? null : _returnToOverview,
+                                  child: const Text('Kembali'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -149,7 +168,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
         ),
         SizedBox(height: r.dp(3)),
         Text(
-          _game.winner?.name ?? 'Tidak ada pemenang',
+          _game.winnerNames(byReputation: _sortByReputation),
           textAlign: TextAlign.center,
           style: TextStyle(
             color: AppColors.primary,

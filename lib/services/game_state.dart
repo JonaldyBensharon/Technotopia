@@ -28,7 +28,7 @@ class GameState {
     this.totalPlayerSecretsAcquired = 0,
     this.totalPlayerSecretsLeaked = 0,
     this.completedRounds = 0,
-    this.endedByObserverChoice = false,
+    this.endedAfterElimination = false,
   }) : _random = random;
 
   factory GameState.initial({required String playerName, Random? random}) {
@@ -80,10 +80,7 @@ class GameState {
   int totalPlayerSecretsAcquired;
   int totalPlayerSecretsLeaked;
   int completedRounds;
-
-  // True hanya ketika pemain yang sudah tereliminasi memilih mengakhiri permainan
-  // Eliminasi pemain tidak otomatis menghentikan simulasi NPC
-  bool endedByObserverChoice;
+  bool endedAfterElimination;
 
   final List<CompanyOffer> pendingPlayerOffers = [];
 
@@ -104,37 +101,38 @@ class GameState {
     final byId = {for (final c in companies) c.id: c};
     final keepers = (json['keepers'] as List<dynamic>).map((item) {
       final d = item as Map<String, dynamic>;
-      final k = Keeper(
-        name: d['name'] as String,
-        type: KeeperType.values.byName(d['type'] as String),
-        coins: d['coins'] as int,
-        reputation: d['reputation'] as int,
-        infrastructureLevel: d['infrastructureLevel'] as int,
-        illegalActionCount: d['illegalActionCount'] as int,
-        isActive: d['isActive'] as bool,
-        managementPrice: d['managementPrice'] as int,
-      )
-        ..lastUpgradeRound = d['lastUpgradeRound'] as int?
-        ..lastIllegalSaleRound = d['lastIllegalSaleRound'] as int?
-        ..roundRevenue = d['roundRevenue'] as int? ?? 0
-        ..roundExpenses = d['roundExpenses'] as int? ?? 0
-        ..roundCompensation = d['roundCompensation'] as int? ?? 0
-        ..lowUtilizationStreak = d['lowUtilizationStreak'] as int? ?? 0
-        ..fullCapacityStreak = d['fullCapacityStreak'] as int? ?? 0
-        ..highUtilizationStreak = d['highUtilizationStreak'] as int? ?? 0;
+      final k =
+          Keeper(
+              name: d['name'] as String,
+              type: KeeperType.values.byName(d['type'] as String),
+              coins: d['coins'] as int,
+              reputation: d['reputation'] as int,
+              infrastructureLevel: d['infrastructureLevel'] as int,
+              illegalActionCount: d['illegalActionCount'] as int,
+              isActive: d['isActive'] as bool,
+              managementPrice: d['managementPrice'] as int,
+            )
+            ..lastUpgradeRound = d['lastUpgradeRound'] as int?
+            ..lastIllegalSaleRound = d['lastIllegalSaleRound'] as int?
+            ..roundRevenue = d['roundRevenue'] as int? ?? 0
+            ..roundExpenses = d['roundExpenses'] as int? ?? 0
+            ..roundCompensation = d['roundCompensation'] as int? ?? 0
+            ..lowUtilizationStreak = d['lowUtilizationStreak'] as int? ?? 0
+            ..fullCapacityStreak = d['fullCapacityStreak'] as int? ?? 0
+            ..highUtilizationStreak = d['highUtilizationStreak'] as int? ?? 0;
       for (final raw in d['contracts'] as List<dynamic>) {
         final cd = raw as Map<String, dynamic>;
         final company = byId[cd['companyId'] as int];
         if (company != null) {
-          k.contracts.add(SecretContract(
-            company: company,
-            price: cd['price'] as int,
-          ));
+          k.contracts.add(
+            SecretContract(company: company, price: cd['price'] as int),
+          );
         }
       }
       return k;
     }).toList();
-    final phase = SessionPhase.values.asNameMap()[json['sessionPhase']] ??
+    final phase =
+        SessionPhase.values.asNameMap()[json['sessionPhase']] ??
         SessionPhase.preparation;
     final state = GameState._(
       companies: companies,
@@ -146,7 +144,8 @@ class GameState {
       report: json['report'] is Map<String, dynamic>
           ? GameRoundReport.fromJson(json['report'] as Map<String, dynamic>)
           : null,
-      playerCoinsStart: json['playerCoinsStart'] as int? ??
+      playerCoinsStart:
+          json['playerCoinsStart'] as int? ??
           (keepers.firstWhere((k) => k.type == KeeperType.player).coins),
       playerReputationStart: json['playerReputationStart'] as int? ?? 0,
       playerManagedStart: json['playerManagedStart'] as int? ?? 0,
@@ -159,11 +158,12 @@ class GameState {
       totalPlayerSecretsAcquired:
           json['totalPlayerSecretsAcquired'] as int? ?? 0,
       totalPlayerSecretsLeaked: json['totalPlayerSecretsLeaked'] as int? ?? 0,
-      completedRounds: json['completedRounds'] as int? ??
+      completedRounds:
+          json['completedRounds'] as int? ??
           (phase != SessionPhase.preparation && json['report'] != null
               ? json['round'] as int
               : max(0, (json['round'] as int) - 1)),
-      endedByObserverChoice: json['endedByObserverChoice'] as bool? ?? false,
+      endedAfterElimination: json['endedAfterElimination'] as bool? ?? false,
     );
     for (final raw in (json['pendingPlayerOffers'] as List<dynamic>? ?? [])) {
       final offer = raw as Map<String, dynamic>;
@@ -192,63 +192,63 @@ class GameState {
 
   // Data mencakup kondisi ekonomi, kontrak, dan progres setiap Keeper.
   Map<String, dynamic> toJson() => {
-        'round': round,
-        'sessionPhase': sessionPhase.name,
-        'remainingTimerMilliseconds': remainingTimerMilliseconds,
-        'playerCoinsStart': playerCoinsStart,
-        'playerReputationStart': playerReputationStart,
-        'playerManagedStart': playerManagedStart,
-        'pendingSelectionCount': pendingSelectionCount,
-        'gameStartedAt': gameStartedAt?.toIso8601String(),
-        'gameEndedAt': gameEndedAt?.toIso8601String(),
-        'totalCityProduction': totalCityProduction,
-        'totalKeeperPayments': totalKeeperPayments,
-        'totalPlayerCoinsEarned': totalPlayerCoinsEarned,
-        'totalPlayerSecretsAcquired': totalPlayerSecretsAcquired,
-        'totalPlayerSecretsLeaked': totalPlayerSecretsLeaked,
-        'completedRounds': completedRounds,
-        'endedByObserverChoice': endedByObserverChoice,
-        'report': report?.toJson(),
-        'pendingPlayerOffers': pendingPlayerOffers
-            .map((o) => {'companyId': o.company.id, 'price': o.price})
-            .toList(),
-        'companies': [
-          for (final c in companies)
-            {
-              'id': c.id,
-              'category': c.category.name,
-              'coins': c.coins,
-              'isActive': c.isActive,
-              'income': c.income,
-              'unprotectedRounds': c.unprotectedRounds,
-            },
-        ],
-        'keepers': [
-          for (final k in keepers)
-            {
-              'name': k.name,
-              'type': k.type.name,
-              'coins': k.coins,
-              'reputation': k.reputation,
-              'infrastructureLevel': k.infrastructureLevel,
-              'illegalActionCount': k.illegalActionCount,
-              'isActive': k.isActive,
-              'managementPrice': k.managementPrice,
-              'lastUpgradeRound': k.lastUpgradeRound,
-              'lastIllegalSaleRound': k.lastIllegalSaleRound,
-              'roundRevenue': k.roundRevenue,
-              'roundExpenses': k.roundExpenses,
-              'roundCompensation': k.roundCompensation,
-              'lowUtilizationStreak': k.lowUtilizationStreak,
-              'fullCapacityStreak': k.fullCapacityStreak,
-              'highUtilizationStreak': k.highUtilizationStreak,
-              'contracts': [
-                for (final contract in k.contracts)
-                  {'companyId': contract.company.id, 'price': contract.price},
-              ],
-            },
-        ],
-      };
+    'round': round,
+    'sessionPhase': sessionPhase.name,
+    'remainingTimerMilliseconds': remainingTimerMilliseconds,
+    'playerCoinsStart': playerCoinsStart,
+    'playerReputationStart': playerReputationStart,
+    'playerManagedStart': playerManagedStart,
+    'pendingSelectionCount': pendingSelectionCount,
+    'gameStartedAt': gameStartedAt?.toIso8601String(),
+    'gameEndedAt': gameEndedAt?.toIso8601String(),
+    'totalCityProduction': totalCityProduction,
+    'totalKeeperPayments': totalKeeperPayments,
+    'totalPlayerCoinsEarned': totalPlayerCoinsEarned,
+    'totalPlayerSecretsAcquired': totalPlayerSecretsAcquired,
+    'totalPlayerSecretsLeaked': totalPlayerSecretsLeaked,
+    'completedRounds': completedRounds,
+    'endedAfterElimination': endedAfterElimination,
+    'report': report?.toJson(),
+    'pendingPlayerOffers': pendingPlayerOffers
+        .map((o) => {'companyId': o.company.id, 'price': o.price})
+        .toList(),
+    'companies': [
+      for (final c in companies)
+        {
+          'id': c.id,
+          'category': c.category.name,
+          'coins': c.coins,
+          'isActive': c.isActive,
+          'income': c.income,
+          'unprotectedRounds': c.unprotectedRounds,
+        },
+    ],
+    'keepers': [
+      for (final k in keepers)
+        {
+          'name': k.name,
+          'type': k.type.name,
+          'coins': k.coins,
+          'reputation': k.reputation,
+          'infrastructureLevel': k.infrastructureLevel,
+          'illegalActionCount': k.illegalActionCount,
+          'isActive': k.isActive,
+          'managementPrice': k.managementPrice,
+          'lastUpgradeRound': k.lastUpgradeRound,
+          'lastIllegalSaleRound': k.lastIllegalSaleRound,
+          'roundRevenue': k.roundRevenue,
+          'roundExpenses': k.roundExpenses,
+          'roundCompensation': k.roundCompensation,
+          'lowUtilizationStreak': k.lowUtilizationStreak,
+          'fullCapacityStreak': k.fullCapacityStreak,
+          'highUtilizationStreak': k.highUtilizationStreak,
+          'contracts': [
+            for (final contract in k.contracts)
+              {'companyId': contract.company.id, 'price': contract.price},
+          ],
+        },
+    ],
+  };
 
   Keeper get player => keepers.firstWhere((k) => k.type == KeeperType.player);
 
@@ -280,57 +280,57 @@ class GameState {
   }
 
   bool get isGameOver =>
+      endedAfterElimination ||
       completedRounds >= GameConfig.maxRounds ||
       activeCompanyCount == 0 ||
-      activeKeeperCount <= 1 ||
-      endedByObserverChoice;
+      activeKeeperCount <= 1;
 
   // Penyebab pemenang dipilih dengan prioritas kondisi eliminasi Keeper sebelum kondisi
-  // ekonomi atau batas putaran sehingga satu Keeper terakhir tetap dinyatakan menang.
+  // ekonomi atau batas putaran sehingga satu Keeper terakhir tetap dinyatakan menang
   GameEndReason? get gameEndReason {
     if (!isGameOver) return null;
+    if (endedAfterElimination) return GameEndReason.playerKeeperStopped;
     if (activeKeeperCount == 1) return GameEndReason.lastKeeperStanding;
     if (activeKeeperCount == 0) return GameEndReason.allKeepersEliminated;
     if (activeCompanyCount == 0) return GameEndReason.economicCollapse;
-    if (completedRounds >= GameConfig.maxRounds) {
-      return GameEndReason.maxRoundsReached;
-    }
-    if (endedByObserverChoice) return GameEndReason.playerEliminated;
-    return null;
+    return GameEndReason.maxRoundsReached;
+  }
+
+  // Pemain yang sudah tereliminasi mengakhiri permainan
+  // Mengembalikan false bila tidak memenuhi syarat
+  bool endAfterElimination() {
+    if (player.isActive || isGameOver) return false;
+    endedAfterElimination = true;
+    remainingTimerMilliseconds = null;
+    gameEndedAt ??= DateTime.now();
+    return true;
   }
 
   String get gameOverMessage => switch (gameEndReason) {
-        GameEndReason.lastKeeperStanding =>
-          'Hanya tersisa satu Keeper yang beroperasi di Technotopia.',
-        GameEndReason.allKeepersEliminated =>
-          'Seluruh Keeper telah berhenti beroperasi.',
-        GameEndReason.economicCollapse =>
-          'Tidak ada perusahaan yang tersisa untuk menopang Technotopia.',
-        GameEndReason.playerEliminated =>
-          'Keeper Anda kehabisan Koin dan berhenti beroperasi.',
-        GameEndReason.maxRoundsReached =>
-          'Permainan telah berlangsung selama ${GameConfig.maxRounds} putaran.',
-        null => 'Permainan berakhir.',
-      };
+    GameEndReason.lastKeeperStanding =>
+      'Hanya tersisa satu Keeper yang beroperasi di Technotopia.',
+    GameEndReason.allKeepersEliminated =>
+      'Seluruh Keeper telah berhenti beroperasi.',
+    GameEndReason.economicCollapse =>
+      'Tidak ada perusahaan yang tersisa untuk menopang Technotopia.',
+    GameEndReason.maxRoundsReached =>
+      'Permainan telah berlangsung selama ${GameConfig.maxRounds} putaran.',
+    GameEndReason.playerKeeperStopped =>
+      'Anda tidak memiliki koin untuk dapat mengelola Secret selama satu putaran.',
+    null => 'Permainan berakhir.',
+  };
 
   String get gameOverTitle => switch (gameEndReason) {
-        GameEndReason.lastKeeperStanding => 'Hanya Tersisa Satu Keeper',
-        GameEndReason.allKeepersEliminated => 'Seluruh Keeper Tereliminasi',
-        GameEndReason.economicCollapse => 'Perekonomian Kota telah Hancur',
-        GameEndReason.playerEliminated => 'Keeper Anda Tereliminasi',
-        GameEndReason.maxRoundsReached => 'Batas Putaran Maksimal',
-        null => 'Permainan Berakhir',
-      };
+    GameEndReason.lastKeeperStanding => 'Hanya Tersisa Satu Keeper',
+    GameEndReason.allKeepersEliminated => 'Seluruh Keeper Tereliminasi',
+    GameEndReason.economicCollapse => 'Perekonomian Kota telah Hancur',
+    GameEndReason.maxRoundsReached => 'Batas Putaran Maksimal',
+    GameEndReason.playerKeeperStopped => 'Keeper Anda Berhenti Beroperasi',
+    null => 'Permainan Berakhir',
+  };
 
   void startGame() {
     gameStartedAt ??= DateTime.now();
-  }
-
-  // Mengakhiri simulasi secara manual hanya dari layar pengamat
-  void endAfterPlayerElimination() {
-    if (player.isActive || isGameOver) return;
-    endedByObserverChoice = true;
-    gameEndedAt ??= DateTime.now();
   }
 
   Duration get gameDuration {
@@ -343,25 +343,51 @@ class GameState {
 
   // Keeper yang masih beroperasi selalu di atas yang tereliminasi, lalu
   // diurutkan menurut nilai pilihan dan nilai kedua sebagai penentu seri
-  List<Keeper> rankedKeepers({bool byReputation = true}) {
-    final ranked = List<Keeper>.of(keepers);
-    final originalOrder = {for (var i = 0; i < keepers.length; i++) keepers[i]: i};
-    ranked.sort((a, b) {
-      if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
-      final reputation = b.reputation.compareTo(a.reputation);
-      final coins = b.coins.compareTo(a.coins);
-      final primary = byReputation ? reputation : coins;
-      if (primary != 0) return primary;
-      final secondary = byReputation ? coins : reputation;
-      if (secondary != 0) return secondary;
-      return originalOrder[a]!.compareTo(originalOrder[b]!);
-    });
-    return ranked;
+  List<KeeperRanking> rankedKeepers({bool byReputation = true}) {
+    final order = {for (var i = 0; i < keepers.length; i++) keepers[i]: i};
+    final sorted = List<Keeper>.of(keepers)
+      ..sort((a, b) {
+        final result = _compareForRanking(a, b, byReputation);
+        return result != 0 ? result : order[a]!.compareTo(order[b]!);
+      });
+
+    final ranking = <KeeperRanking>[];
+    for (var i = 0; i < sorted.length; i++) {
+      final tied =
+          i > 0 && _compareForRanking(sorted[i], sorted[i - 1], byReputation) == 0;
+      ranking.add(KeeperRanking(
+        keeper: sorted[i],
+        rank: tied ? ranking[i - 1].rank : i + 1,
+      ));
+    }
+    return ranking;
   }
 
-  // Keeper aktif teratas menurut Reputasi, lalu Koin
-  Keeper? get winner =>
-      !isGameOver || activeKeeperCount == 0 ? null : rankedKeepers().first;
+  static int _compareForRanking(Keeper a, Keeper b, bool byReputation) {
+    if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+    final reputation = b.reputation.compareTo(a.reputation);
+    final coins = b.coins.compareTo(a.coins);
+    final primary = byReputation ? reputation : coins;
+    return primary != 0 ? primary : (byReputation ? coins : reputation);
+  }
+
+  // Pemenang bergantung pada kondisi akhir
+  // bila hanya satu Keeper aktif, Keeper itu otomatis peringkat 1
+  // Pada kondisi lain, pemenang adalah peringkat 1 menurut filter yang dipakai
+  // Kosong bila permainan belum berakhir atau tidak ada Keeper aktif
+  List<Keeper> winners({bool byReputation = true}) {
+    if (!isGameOver || activeKeeperCount == 0) return const [];
+    return [
+      for (final entry in rankedKeepers(byReputation: byReputation))
+        if (entry.rank == 1) entry.keeper,
+    ];
+  }
+
+  // Nama pemenang dipisahkan koma bila lebih dari satu
+  String winnerNames({bool byReputation = true}) {
+    final names = winners(byReputation: byReputation).map((k) => k.name);
+    return names.isEmpty ? 'Tidak ada pemenang' : names.join(', ');
+  }
 
   int get averageKeeperPaymentPerRound => completedRounds == 0
       ? 0
@@ -568,8 +594,9 @@ class GameState {
       cityProduction: cityProduction,
       activeCompanies: activeCompanyCount,
       activeKeepers: activeKeeperCount,
-      playerCompanyIdsAtStart:
-          playerContractsAtStart.map((c) => c.company.id).toList(),
+      playerCompanyIdsAtStart: playerContractsAtStart
+          .map((c) => c.company.id)
+          .toList(),
     );
     remainingTimerMilliseconds = null;
 
@@ -638,10 +665,14 @@ class GameState {
       ..isActive = false
       ..income = 0;
     keeper.contracts.remove(contract);
-    final compensation =
-        GameConfig.leakCompensation(price: contract.price, round: round);
-    final loss =
-        GameConfig.leakReputationLoss(price: contract.price, round: round);
+    final compensation = GameConfig.leakCompensation(
+      price: contract.price,
+      round: round,
+    );
+    final loss = GameConfig.leakReputationLoss(
+      price: contract.price,
+      round: round,
+    );
 
     // Saldo yang kurang tidak menjadi utang, tetapi Keeper berhenti beroperasi
     final bankrupt = keeper.coins < compensation;
@@ -661,15 +692,13 @@ class GameState {
       final keeper = _chooseKeeper(company);
       if (keeper == null) continue;
       if (keeper.type == KeeperType.player) {
-        pendingPlayerOffers.add(CompanyOffer(
-          company: company,
-          price: player.managementPrice,
-        ));
+        pendingPlayerOffers.add(
+          CompanyOffer(company: company, price: player.managementPrice),
+        );
       } else {
-        keeper.contracts.add(SecretContract(
-          company: company,
-          price: keeper.managementPrice,
-        ));
+        keeper.contracts.add(
+          SecretContract(company: company, price: keeper.managementPrice),
+        );
       }
     }
     // Jika pemain hanya menerima sebagian tawaran
@@ -677,24 +706,29 @@ class GameState {
     pendingPlayerOffers.sort((a, b) {
       final incomeOrder = b.company.income.compareTo(a.company.income);
       if (incomeOrder != 0) return incomeOrder;
-      final balanceOrder =
-          b.company.balanceAfterIncome.compareTo(a.company.balanceAfterIncome);
+      final balanceOrder = b.company.balanceAfterIncome.compareTo(
+        a.company.balanceAfterIncome,
+      );
       if (balanceOrder != 0) return balanceOrder;
       return a.company.id.compareTo(b.company.id);
     });
   }
 
   Keeper? _chooseKeeper(Company company, {bool excludePlayer = false}) {
-    final available = keepers.where((k) =>
-        k.isActive &&
-        (k.type == KeeperType.player
-            ? k.managedSecrets + pendingPlayerOffers.length < k.capacity
-            : k.managedSecrets < k.capacity) &&
-        (!excludePlayer || k.type != KeeperType.player));
+    final available = keepers.where(
+      (k) =>
+          k.isActive &&
+          (k.type == KeeperType.player
+              ? k.managedSecrets + pendingPlayerOffers.length < k.capacity
+              : k.managedSecrets < k.capacity) &&
+          (!excludePlayer || k.type != KeeperType.player),
+    );
     final normal = available
-        .where((k) =>
-            k.managementPrice <= company.income &&
-            k.managementPrice <= company.balanceAfterIncome)
+        .where(
+          (k) =>
+              k.managementPrice <= company.income &&
+              k.managementPrice <= company.balanceAfterIncome,
+        )
         .toList();
     if (normal.isNotEmpty) return _bestKeeper(normal);
 
@@ -721,29 +755,39 @@ class GameState {
     });
     final first = candidates.first;
     final top = candidates
-        .where((k) =>
-            (k.reputation - k.managementPrice / 5) ==
-                (first.reputation - first.managementPrice / 5) &&
-            k.managementPrice == first.managementPrice)
+        .where(
+          (k) =>
+              (k.reputation - k.managementPrice / 5) ==
+                  (first.reputation - first.managementPrice / 5) &&
+              k.managementPrice == first.managementPrice,
+        )
         .toList();
     return top.length == 1 ? top.first : top[_random.nextInt(top.length)];
   }
 
   // Jumlah tawaran maksimal yang dapat diterima: tidak melebihi jumlah tawaran dan sisa kapasitas
   int get maxAcceptableOffers => min(
-        pendingPlayerOffers.length,
-        max(0, player.capacity - player.managedSecrets),
-      ).toInt();
+    pendingPlayerOffers.length,
+    max(0, player.capacity - player.managedSecrets),
+  ).toInt();
 
   int withdrawnCountFor(int acceptedCount) {
     if (report == null) return 0;
     final oldIds = report!.playerCompanyIdsAtStart.toSet();
-    final selectedIds =
-        pendingPlayerOffers.take(acceptedCount).map((o) => o.company.id).toSet();
-    final leakedIds = companies.where((c) => !c.isActive).map((c) => c.id).toSet();
+    final selectedIds = pendingPlayerOffers
+        .take(acceptedCount)
+        .map((o) => o.company.id)
+        .toSet();
+    final leakedIds = companies
+        .where((c) => !c.isActive)
+        .map((c) => c.id)
+        .toSet();
     final retained = oldIds.intersection(selectedIds).length;
     final leakedFromOld = oldIds.intersection(leakedIds).length;
-    return max(0, report!.playerManagedStart - retained - leakedFromOld).toInt();
+    return max(
+      0,
+      report!.playerManagedStart - retained - leakedFromOld,
+    ).toInt();
   }
 
   void completeResultSelection(int acceptedCount) {
@@ -753,8 +797,9 @@ class GameState {
       if (player.isActive &&
           player.managedSecrets < player.capacity &&
           offer.company.isActive) {
-        player.contracts
-            .add(SecretContract(company: offer.company, price: offer.price));
+        player.contracts.add(
+          SecretContract(company: offer.company, price: offer.price),
+        );
       }
     }
     // Tawaran yang ditolak dialihkan ke Keeper lain bila kapasitas dan harga memungkinkan
@@ -762,10 +807,12 @@ class GameState {
       if (!offer.company.isActive) continue;
       final alternative = _chooseKeeper(offer.company, excludePlayer: true);
       if (alternative != null) {
-        alternative.contracts.add(SecretContract(
-          company: offer.company,
-          price: alternative.managementPrice,
-        ));
+        alternative.contracts.add(
+          SecretContract(
+            company: offer.company,
+            price: alternative.managementPrice,
+          ),
+        );
       }
     }
     pendingPlayerOffers.clear();

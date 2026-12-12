@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/game_models.dart';
 import '../models/keeper.dart';
 import '../services/game_state.dart';
 import '../utils/app_colors.dart';
@@ -9,21 +10,27 @@ import 'game_panel.dart';
 import 'stat_pill.dart';
 
 // Pemeringkatan Keeper beserta pilihan urutannya
-class KeeperLeaderboard extends StatefulWidget {
-  const KeeperLeaderboard({super.key, required this.game});
+// Pilihan urutan dikendalikan layar pemanggil agar pemenang ikut berubah
+class KeeperLeaderboard extends StatelessWidget {
+  const KeeperLeaderboard({
+    super.key,
+    required this.game,
+    required this.sortByReputation,
+    required this.onSortChanged,
+  });
 
   final GameState game;
 
-  @override
-  State<KeeperLeaderboard> createState() => _KeeperLeaderboardState();
-}
+  // true: Reputasi diutamakan
+  // false: Koin diutamakan
+  final bool sortByReputation;
+  final ValueChanged<bool> onSortChanged;
 
-class _KeeperLeaderboardState extends State<KeeperLeaderboard> {
-  // Lebar kolom peringkat pada judul kolom dan baris agar tetap sejajar
-  static const double _rankColumnWidth = 55;
-
-  // Aturan peringkat permainan mendahulukan Reputasi
-  bool _sortByReputation = true;
+  // Lebar kolom nilai pada ukuran acuan
+  // judul kolom dan baris memakai lebar yang sama
+  static const double _coinColumnWidth = 66;
+  static const double _reputationColumnWidth = 74;
+  static const double _columnGap = 8;
 
   @override
   Widget build(BuildContext context) {
@@ -46,8 +53,8 @@ class _KeeperLeaderboardState extends State<KeeperLeaderboard> {
   Widget _buildSortMenu(Responsive r) {
     return PopupMenuButton<bool>(
       tooltip: 'Urutkan pemeringkatan',
-      initialValue: _sortByReputation,
-      onSelected: (value) => setState(() => _sortByReputation = value),
+      initialValue: sortByReputation,
+      onSelected: onSortChanged,
       position: PopupMenuPosition.under,
       offset: Offset(0, r.dp(5)),
       color: AppColors.surface,
@@ -61,7 +68,7 @@ class _KeeperLeaderboardState extends State<KeeperLeaderboard> {
         _sortMenuItem(false, 'Koin'),
       ],
       child: StatPill(
-        value: _sortByReputation ? 'Reputasi' : 'Koin',
+        value: sortByReputation ? 'Reputasi' : 'Koin',
         icon: Icons.keyboard_arrow_down_rounded,
         iconColor: AppColors.primary,
         iconOnRight: true,
@@ -72,7 +79,7 @@ class _KeeperLeaderboardState extends State<KeeperLeaderboard> {
   }
 
   PopupMenuItem<bool> _sortMenuItem(bool value, String label) {
-    final selected = _sortByReputation == value;
+    final selected = sortByReputation == value;
     return PopupMenuItem<bool>(
       value: value,
       child: Text(
@@ -86,53 +93,67 @@ class _KeeperLeaderboardState extends State<KeeperLeaderboard> {
   }
 
   Widget _buildTable(Responsive r) {
-    final ranked =
-        widget.game.rankedKeepers(byReputation: _sortByReputation);
-    final columnStyle = TextStyle(
-      color: AppColors.textSecondary,
-      fontSize: r.sp(11),
-      fontWeight: FontWeight.w700,
-    );
+    final ranking = game.rankedKeepers(byReputation: sortByReputation);
 
     return GamePanel(
       padding: EdgeInsets.fromLTRB(r.dp(10), r.dp(11), r.dp(10), r.dp(10)),
       child: Column(
         children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: r.dp(8)),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: r.dp(_rankColumnWidth),
-                  child: Text(
-                    'Peringkat',
-                    textAlign: TextAlign.center,
-                    style: columnStyle,
-                  ),
-                ),
-                SizedBox(width: r.dp(8)),
-                Expanded(child: Text('Keeper', style: columnStyle)),
-                Text('Statistik', style: columnStyle),
-              ],
-            ),
-          ),
+          _buildHeader(r),
           SizedBox(height: r.dp(8)),
-          for (var i = 0; i < ranked.length; i++) ...[
+          for (var i = 0; i < ranking.length; i++) ...[
             if (i > 0) SizedBox(height: r.dp(7)),
-            _buildKeeperRow(ranked[i], i + 1, r),
+            _buildKeeperRow(ranking[i], r),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildKeeperRow(Keeper keeper, int rank, Responsive r) {
+  // Judul kolom
+  Widget _buildHeader(Responsive r) {
+    TextStyle style(bool emphasized) => TextStyle(
+          color: emphasized ? AppColors.primary : AppColors.textSecondary,
+          fontSize: r.sp(13),
+          fontWeight: emphasized ? FontWeight.w800 : FontWeight.w700,
+        );
+
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: r.dp(10)),
+      child: Row(
+        children: [
+          Expanded(child: Text('Keeper', style: style(false))),
+          SizedBox(width: r.dp(_columnGap)),
+          SizedBox(
+            width: r.dp(_coinColumnWidth),
+            child: Text(
+              'Koin',
+              textAlign: TextAlign.right,
+              style: style(!sortByReputation),
+            ),
+          ),
+          SizedBox(width: r.dp(_columnGap)),
+          SizedBox(
+            width: r.dp(_reputationColumnWidth),
+            child: Text(
+              'Reputasi',
+              textAlign: TextAlign.right,
+              style: style(sortByReputation),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKeeperRow(KeeperRanking entry, Responsive r) {
+    final keeper = entry.keeper;
     final isPlayer = keeper.type == KeeperType.player;
     final borderColor = isPlayer ? AppColors.capacityBlue : AppColors.outline;
 
     return Container(
-      constraints: BoxConstraints(minHeight: r.dp(54)),
-      padding: EdgeInsets.symmetric(horizontal: r.dp(8), vertical: r.dp(6)),
+      constraints: BoxConstraints(minHeight: r.dp(60)),
+      padding: EdgeInsets.symmetric(horizontal: r.dp(10), vertical: r.dp(8)),
       decoration: BoxDecoration(
         color: AppColors.inputFill,
         borderRadius: BorderRadius.circular(r.dp(11)),
@@ -140,42 +161,26 @@ class _KeeperLeaderboardState extends State<KeeperLeaderboard> {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: r.dp(_rankColumnWidth),
-            child: Center(
-              child: Container(
-                width: r.dp(30),
-                height: r.dp(28),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(r.dp(7)),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Text(
-                  '$rank.',
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontSize: r.sp(12),
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SizedBox(width: r.dp(8)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  'Peringkat ${entry.rank}',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: r.sp(12),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 Text(
                   keeper.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: AppColors.primary,
-                    fontSize: r.sp(14),
-                    fontWeight: isPlayer ? FontWeight.w800 : FontWeight.w600,
+                    fontSize: r.sp(16),
+                    fontWeight: isPlayer ? FontWeight.w800 : FontWeight.w700,
                   ),
                 ),
                 if (!keeper.isActive)
@@ -190,60 +195,42 @@ class _KeeperLeaderboardState extends State<KeeperLeaderboard> {
               ],
             ),
           ),
-          SizedBox(width: r.dp(8)),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildStatistic(
-                Icons.monetization_on,
-                AppColors.coin,
-                keeper.coins,
-                r,
-              ),
-              SizedBox(height: r.dp(2)),
-              _buildStatistic(
-                Icons.workspace_premium,
-                AppColors.reputation,
-                keeper.reputation,
-                r,
-              ),
-            ],
+          SizedBox(width: r.dp(_columnGap)),
+          _buildValue(
+            keeper.coins,
+            r.dp(_coinColumnWidth),
+            !sortByReputation,
+            r,
+          ),
+          SizedBox(width: r.dp(_columnGap)),
+          _buildValue(
+            keeper.reputation,
+            r.dp(_reputationColumnWidth),
+            sortByReputation,
+            r,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatistic(
-    IconData icon,
-    Color iconColor,
-    int value,
-    Responsive r,
-  ) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: iconColor, size: r.dp(14)),
-        SizedBox(width: r.dp(5)),
-        SizedBox(
-          width: r.dp(52),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
-            child: Text(
-              AppFormatters.number(value),
-              maxLines: 1,
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: r.sp(12),
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+  Widget _buildValue(int value, double width, bool emphasized, Responsive r) {
+    return SizedBox(
+      width: width,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: Text(
+          AppFormatters.number(value),
+          maxLines: 1,
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: r.sp(16),
+            fontWeight: emphasized ? FontWeight.w800 : FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-      ],
+      ),
     );
   }
 }

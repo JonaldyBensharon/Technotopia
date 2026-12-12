@@ -64,6 +64,15 @@ enum GameEndReason {
   lastKeeperStanding,
   allKeepersEliminated,
   economicCollapse,
-  playerEliminated,
   maxRoundsReached,
+  playerKeeperStopped,
+}
+
+// Keeper beserta nomor peringkatnya
+// Keeper yang seri berbagi nomor yang sama
+class KeeperRanking {
+  const KeeperRanking({required this.keeper, required this.rank});
+
+  final Keeper keeper;
+  final int rank;
 }

@@ -25,8 +25,14 @@ abstract final class AppColors {
   static const Color coin = Color(0xFFF2B544);
   static const Color reputation = Color(0xFFF4C95D);
   static const Color accentOrange = Color(0xFFF7A36B);
-  static const Color accentOrangeDark = Color(0xFFD97835);
   static const Color capacityBlue = Color(0xFF438FD8);
   static const Color success = Color(0xFF3C9B75);
   static const Color mutedSurface = Color(0xFFFFF1D8);
+
+  // Warna untuk selisih nilai, yaitu naik, turun, atau tetap
+  static Color forDelta(int delta, {Color neutral = primary}) {
+    if (delta > 0) return success;
+    if (delta < 0) return error;
+    return neutral;
+  }
 }

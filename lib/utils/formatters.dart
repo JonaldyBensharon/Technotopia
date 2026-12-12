@@ -23,6 +23,11 @@ abstract final class AppFormatters {
     return result.toString();
   }
 
+  // Memformat selisih dengan tanda
+  // contoh: 120 -> "+120", -5 -> "-5", 0 -> "0"
+  static String signed(int value) =>
+      value > 0 ? '+${number(value)}' : number(value);
+
   // Memformat durasi menjadi menit:detik
   // contoh: 15 detik -> "00:15"
   static String clock(Duration duration) {
@@ -32,12 +37,22 @@ abstract final class AppFormatters {
     return '$minutes:$remainder';
   }
 
+  // Memformat durasi permainan menjadi jam:menit:detik
+  static String clockHours(Duration duration) {
+    final seconds = duration.inSeconds < 0 ? 0 : duration.inSeconds;
+    final hours = (seconds ~/ 3600).toString().padLeft(2, '0');
+    final minutes = ((seconds % 3600) ~/ 60).toString().padLeft(2, '0');
+    final remainder = (seconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$remainder';
+  }
+
   // Memformat sisa waktu timer dengan detik dibulatkan ke atas
   // agar "00:00" hanya tampil saat waktu benar-benar habis
   // contoh: 14,2 detik -> "00:15"
   static String countdown(Duration remaining) {
-    final milliseconds =
-        remaining.inMilliseconds < 0 ? 0 : remaining.inMilliseconds;
+    final milliseconds = remaining.inMilliseconds < 0
+        ? 0
+        : remaining.inMilliseconds;
     return clock(Duration(seconds: (milliseconds + 999) ~/ 1000));
   }
 }

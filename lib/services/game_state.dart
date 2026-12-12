@@ -22,6 +22,7 @@ class GameState {
     this.pendingSelectionCount,
     this.gameStartedAt,
     this.gameEndedAt,
+    this.playedMilliseconds = 0,
     this.totalCityProduction = 0,
     this.totalKeeperPayments = 0,
     this.totalPlayerCoinsEarned = 0,
@@ -44,8 +45,8 @@ class GameState {
       companies: companies,
       keepers: [
         Keeper(name: playerName, type: KeeperType.player),
-        Keeper(name: 'Altos', type: KeeperType.altos),
-        Keeper(name: 'Prion', type: KeeperType.prion),
+        Keeper(name: KeeperType.altos.npcName!, type: KeeperType.altos),
+        Keeper(name: KeeperType.prion.npcName!, type: KeeperType.prion),
       ],
       random: random ?? Random(),
     );
@@ -76,6 +77,11 @@ class GameState {
   // disimpan agar tetap akurat saat sesi dilanjutkan.
   DateTime? gameStartedAt;
   DateTime? gameEndedAt;
+
+  // Waktu bermain aktif: hanya bertambah selama layar sesi permainan digunakan
+  int playedMilliseconds;
+  final Stopwatch _playClock = Stopwatch();
+
   int totalCityProduction;
   int totalKeeperPayments;
   int totalPlayerCoinsEarned;
@@ -156,6 +162,7 @@ class GameState {
       pendingSelectionCount: json['pendingSelectionCount'] as int?,
       gameStartedAt: DateTime.tryParse(json['gameStartedAt'] as String? ?? ''),
       gameEndedAt: DateTime.tryParse(json['gameEndedAt'] as String? ?? ''),
+      playedMilliseconds: json['playedMilliseconds'] as int? ?? 0,
       totalCityProduction: json['totalCityProduction'] as int? ?? 0,
       totalKeeperPayments: json['totalKeeperPayments'] as int? ?? 0,
       totalPlayerCoinsEarned: json['totalPlayerCoinsEarned'] as int? ?? 0,
@@ -205,8 +212,9 @@ class GameState {
     'playerReputationStart': playerReputationStart,
     'playerManagedStart': playerManagedStart,
     'pendingSelectionCount': pendingSelectionCount,
-    'gameStartedAt': gameStartedAt?.toIso8601String(),
-    'gameEndedAt': gameEndedAt?.toIso8601String(),
+    'gameStartedAt': gameStartedAt?.toUtc().toIso8601String(),
+    'gameEndedAt': gameEndedAt?.toUtc().toIso8601String(),
+    'playedMilliseconds': gameDuration.inMilliseconds,
     'totalCityProduction': totalCityProduction,
     'totalKeeperPayments': totalKeeperPayments,
     'totalPlayerCoinsEarned': totalPlayerCoinsEarned,
@@ -310,6 +318,7 @@ class GameState {
     if (player.isActive || isGameOver) return false;
     endedAfterElimination = true;
     remainingTimerMilliseconds = null;
+    pausePlayClock();
     gameEndedAt ??= DateTime.now();
     return true;
   }
@@ -341,12 +350,19 @@ class GameState {
     gameStartedAt ??= DateTime.now();
   }
 
-  Duration get gameDuration {
-    final started = gameStartedAt;
-    if (started == null) return Duration.zero;
-    final ended = gameEndedAt ?? DateTime.now();
-    final difference = ended.difference(started);
-    return difference.isNegative ? Duration.zero : difference;
+  // Lama permainan tanpa waktu ketika permainan ditinggalkan
+  Duration get gameDuration =>
+      Duration(milliseconds: playedMilliseconds) + _playClock.elapsed;
+
+  void resumePlayClock() {
+    if (!isGameOver) _playClock.start();
+  }
+
+  void pausePlayClock() {
+    playedMilliseconds += _playClock.elapsedMilliseconds;
+    _playClock
+      ..stop()
+      ..reset();
   }
 
   // Keeper yang masih beroperasi selalu di atas yang tereliminasi, lalu
@@ -624,7 +640,10 @@ class GameState {
       sessionPhase = SessionPhase.result;
     }
 
-    if (isGameOver) gameEndedAt ??= DateTime.now();
+    if (isGameOver) {
+      pausePlayClock();
+      gameEndedAt ??= DateTime.now();
+    }
   }
 
   // Melanjutkan permainan sebagai pengamat dari hasil putaran khusus

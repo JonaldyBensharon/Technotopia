@@ -7,7 +7,7 @@ import '../services/session_countdown.dart';
 import '../widgets/game_dialog.dart';
 
 // Sumber utama layar sesi
-// timer, siklus hidup aplikasi, penyimpanan progres, dan keluar dari sesi melalui dialog validasi
+// timer, durasi bermain, serta penyimpanan progres, dan keluar dari sesi melalui dialog validasi
 // Dipakai bersama WidgetsBindingObserver pada State layar sesi.
 mixin SessionScreenMixin<T extends StatefulWidget>
     on State<T>, WidgetsBindingObserver {
@@ -38,7 +38,10 @@ mixin SessionScreenMixin<T extends StatefulWidget>
     WidgetsBinding.instance.addObserver(this);
     session.exitRequested.addListener(handlePendingExit);
     // Dialog keluar bisa saja sudah dikonfirmasi sebelum layar ini tampil
-    WidgetsBinding.instance.addPostFrameCallback((_) => handlePendingExit());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _resumePlayClock();
+      handlePendingExit();
+    });
   }
 
   @override
@@ -55,13 +58,15 @@ mixin SessionScreenMixin<T extends StatefulWidget>
     switch (state) {
       case AppLifecycleState.resumed:
         resumeCountdown();
+        _resumePlayClock();
       case AppLifecycleState.inactive:
         persistSilently();
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
-        // Aplikasi ditinggalkan: timer dihentikan dan sisa waktunya disimpan
+        // Aplikasi ditinggalkan: timer dan durasi bermain dihentikan lalu disimpan
         countdown?.pause();
+        session.game.pausePlayClock();
         persistSilently();
     }
   }
@@ -89,6 +94,17 @@ mixin SessionScreenMixin<T extends StatefulWidget>
   void resumeCountdown() {
     if (!mounted || isLeaving || isSessionFinished) return;
     countdown?.start();
+  }
+
+  // Durasi bermain hanya dihitung selama layar sesi terlihat
+  void _resumePlayClock() {
+    if (!mounted || isLeaving) return;
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null ||
+        state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive) {
+      session.game.resumePlayClock();
+    }
   }
 
   // Menyimpan progres beserta sisa waktu timer
@@ -139,15 +155,17 @@ mixin SessionScreenMixin<T extends StatefulWidget>
     if (isLeaving) return;
     session.exitRequested.value = false;
 
-    // Timer dihentikan sebelum sisa waktunya disimpan
+    // Timer dan durasi bermain dihentikan sebelum progres disimpan
     isLeaving = true;
     countdown?.pause();
+    session.game.pausePlayClock();
     try {
       await persistProgress();
     } catch (_) {
       isLeaving = false;
       if (mounted) {
         resumeCountdown();
+        _resumePlayClock();
         showMessage('Progres gagal disimpan. Coba keluar kembali.');
       }
       return;

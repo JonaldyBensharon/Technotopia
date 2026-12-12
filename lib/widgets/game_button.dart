@@ -6,7 +6,7 @@ import '../utils/responsive.dart';
 // warna tombol
 // primary: aksi utama
 // danger: aksi pembatalan
-// accent: aksi sekunder 
+// accent: aksi sekunder
 enum GameButtonTone { primary, danger, accent }
 
 // Tombol aksi standar yang digunakan pada layar dan kotak dialog
@@ -75,6 +75,66 @@ class GameButton extends StatelessWidget {
   }
 }
 
+// Tombol aksi berikon yang digunakan pada tindakan infrastruktur, penjualan ilegal,
+// serta kontrol sesi pengamat
+class GameActionButton extends StatelessWidget {
+  const GameActionButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Responsive.of(context);
+    return SizedBox(
+      height: r.dp(46),
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: AppColors.primary,
+          disabledBackgroundColor: color.withValues(alpha: 0.4),
+          disabledForegroundColor: AppColors.primary.withValues(alpha: 0.7),
+          elevation: 0,
+          padding: EdgeInsets.symmetric(horizontal: r.dp(10)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(r.dp(12)),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: r.dp(24)),
+            SizedBox(width: r.dp(8)),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: r.sp(14),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // Area tombol aksi di bagian bawah layar
 // Satu atau dua tombol dengan lebar sama dan jarak atas dan bawah yang seragam
 class GameActionBar extends StatelessWidget {
@@ -97,6 +157,42 @@ class GameActionBar extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+// Dua tombol pilihan dengan desain dasar yang sama di seluruh aplikasi
+class GameChoiceBar extends StatelessWidget {
+  const GameChoiceBar({
+    super.key,
+    required this.secondaryLabel,
+    required this.onSecondary,
+    required this.primaryLabel,
+    required this.onPrimary,
+    this.isPrimaryLoading = false,
+  });
+
+  final String secondaryLabel;
+  final VoidCallback? onSecondary;
+  final String primaryLabel;
+  final VoidCallback? onPrimary;
+  final bool isPrimaryLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return GameActionBar(
+      buttons: [
+        GameButton(
+          tone: GameButtonTone.accent,
+          onPressed: onSecondary,
+          child: Text(secondaryLabel),
+        ),
+        GameButton(
+          onPressed: onPrimary,
+          isLoading: isPrimaryLoading,
+          child: Text(primaryLabel),
+        ),
+      ],
     );
   }
 }

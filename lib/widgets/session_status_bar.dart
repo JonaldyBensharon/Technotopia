@@ -12,6 +12,8 @@ class SessionStatusBar extends StatelessWidget {
     required this.isTimed,
     required this.round,
     this.muted = false,
+    this.timerKey,
+    this.roundKey,
   });
 
   final Duration timeLeft;
@@ -21,17 +23,32 @@ class SessionStatusBar extends StatelessWidget {
   // Timer ditampilkan redup, misalnya setelah sesi ditutup
   final bool muted;
 
+  // Penanda posisi masing-masing pill
+  final Key? timerKey;
+  final Key? roundKey;
+
+  SessionStatusBar withPillKeys(Key timerKey, Key roundKey) => SessionStatusBar(
+        key: key,
+        timeLeft: timeLeft,
+        isTimed: isTimed,
+        round: round,
+        muted: muted,
+        timerKey: timerKey,
+        roundKey: roundKey,
+      );
+
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
         StatPill(
+          key: timerKey,
           value: AppFormatters.countdown(isTimed ? timeLeft : Duration.zero),
           minWidth: 76,
           muted: !isTimed || muted,
         ),
         const Spacer(),
-        StatPill(value: 'Putaran: $round/${GameConfig.maxRounds}'),
+        StatPill(key: roundKey, value: 'Putaran: $round/${GameConfig.maxRounds}'),
       ],
     );
   }

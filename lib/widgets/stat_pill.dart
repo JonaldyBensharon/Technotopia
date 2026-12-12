@@ -12,6 +12,8 @@ class StatPill extends StatelessWidget {
     this.icon,
     this.iconColor,
     this.minWidth = 0,
+    this.height = 32,
+    this.iconOnRight = false,
     this.muted = false,
   });
 
@@ -37,6 +39,8 @@ class StatPill extends StatelessWidget {
 
   // Lebar minimal pada ukuran acuan, sebelum dikalikan skala layar
   final double minWidth;
+  final double height;
+  final bool iconOnRight;
 
   // Menampilkan nilai dengan warna redup, misalnya timer yang belum aktif
   final bool muted;
@@ -47,7 +51,7 @@ class StatPill extends StatelessWidget {
 
     return Container(
       constraints: BoxConstraints(minWidth: r.dp(minWidth)),
-      height: r.dp(32),
+      height: r.dp(height),
       padding: EdgeInsets.symmetric(horizontal: r.dp(12)),
       decoration: BoxDecoration(
         color: AppColors.inputFill,
@@ -59,7 +63,7 @@ class StatPill extends StatelessWidget {
             ? MainAxisAlignment.center
             : MainAxisAlignment.spaceBetween,
         children: [
-          if (icon != null) ...[
+          if (icon != null && !iconOnRight) ...[
             Icon(icon, color: iconColor, size: r.dp(20)),
             SizedBox(width: r.dp(10)),
           ],
@@ -73,6 +77,10 @@ class StatPill extends StatelessWidget {
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
+          if (icon != null && iconOnRight) ...[
+            SizedBox(width: r.dp(10)),
+            Icon(icon, color: iconColor, size: r.dp(20)),
+          ],
         ],
       ),
     );

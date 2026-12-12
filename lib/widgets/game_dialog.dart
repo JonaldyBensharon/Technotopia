@@ -2,9 +2,11 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../services/game_session.dart';
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
 import 'game_button.dart';
+import 'game_value_text.dart';
 
 // Satu baris informasi pada kotak rincian dialog
 class GameDialogDetail {
@@ -36,7 +38,7 @@ class GameDialogAction<T> {
   final String? tooltip;
 }
 
-// Kotak dialog validasi dengan latar belakang yang diburamkan dan digelapkan.
+// Kotak dialog validasi
 // Mengembalikan nilai tombol yang ditekan atau null bila ditutup dari luar dialog.
 Future<T?> showGameDialog<T>(
   BuildContext context, {
@@ -46,22 +48,34 @@ Future<T?> showGameDialog<T>(
   String? note,
   required GameDialogAction<T> leading,
   required GameDialogAction<T> trailing,
-}) {
-  return showDialog<T>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.35),
-    builder: (_) => BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-      child: _GameDialog<T>(
-        title: title,
-        message: message,
-        details: details,
-        note: note,
-        leading: leading,
-        trailing: trailing,
-      ),
-    ),
+  ValueNotifier<bool>? shade,
+}) async {
+  final dialog = _GameDialog<T>(
+    title: title,
+    message: message,
+    details: details,
+    note: note,
+    leading: leading,
+    trailing: trailing,
   );
+
+  shade?.value = true;
+  try {
+    return await showDialog<T>(
+      context: context,
+      barrierColor: shade == null
+          ? Colors.black.withValues(alpha: 0.35)
+          : Colors.transparent,
+      builder: (_) => shade == null
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+              child: dialog,
+            )
+          : dialog,
+    );
+  } finally {
+    shade?.value = false;
+  }
 }
 
 class _GameDialog<T> extends StatelessWidget {
@@ -178,7 +192,7 @@ class _GameDialog<T> extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: r.dp(8)),
-                Text(
+                GameValueText(
                   details[i].value,
                   style: TextStyle(
                     color: details[i].valueColor ?? AppColors.textPrimary,
@@ -245,16 +259,17 @@ class GameDialogCoinLabel extends StatelessWidget {
   }
 }
 
-// Dialog konfirmasi keluar dari sesi (persiapan maupun hasil putaran)
-// Timer tidak dihentikan selama dialog terbuka
-// Mengembalikan true bila pemain memilih keluar
-// false bila lanjut atau dialog ditutup
-Future<bool> showLeaveSessionDialog(
-  BuildContext context, {
+// Dialog konfirmasi keluar dari sesi
+Future<void> showLeaveSessionDialog(
+  BuildContext context,
+  GameSession session, {
   required bool timerRunning,
 }) async {
+  if (session.dialogOpen.value) return;
+
   final leave = await showGameDialog<bool>(
     context,
+    shade: session.dialogOpen,
     title: 'Apakah Anda yakin ingin keluar?',
     message: timerRunning
         ? 'Timer putaran tetap berjalan selama kotak dialog ini terbuka. '
@@ -271,5 +286,5 @@ Future<bool> showLeaveSessionDialog(
       value: false,
     ),
   );
-  return leave == true;
+  if (leave == true) session.exitRequested.value = true;
 }

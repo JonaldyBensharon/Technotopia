@@ -69,6 +69,8 @@ class Keeper {
   int get managementPrice => _managementPrice;
 
   set managementPrice(int value) => _managementPrice = normalizePrice(value);
+  int get activePrice =>
+      contracts.isEmpty ? managementPrice : contracts.first.price;
 
   int get managedSecrets => contracts.length;
 

@@ -11,6 +11,15 @@ enum ActionBlock {
   soldThisRound,
 }
 
+// Fase sesi satu putaran yang disimpan bersama progres permainan
+enum SessionPhase {
+  preparation,
+  result,
+
+  // Hasil putaran khusus ketika Keeper pemain berhenti beroperasi
+  eliminated,
+}
+
 // Rincian peningkatan infrastruktur ke level berikutnya
 class InfrastructureUpgradeQuote {
   const InfrastructureUpgradeQuote({
@@ -43,26 +52,18 @@ class IllegalSaleQuote {
   final double nextRisk;
 }
 
-// Kebocoran Secret yang terjadi pada pemeriksaan akhir putaran
-class SecretLeak {
-  const SecretLeak({
-    required this.keeper,
-    required this.company,
-    required this.compensationPaid,
-    required this.reputationLoss,
-    required this.keeperBankrupt,
-  });
-
-  final Keeper keeper;
-  final Company company;
-  final int compensationPaid;
-  final int reputationLoss;
-  final bool keeperBankrupt;
-}
-
 // Tawaran kontrak dari perusahaan kepada pemain untuk putaran berikutnya
 class CompanyOffer {
   const CompanyOffer({required this.company, required this.price});
   final Company company;
   final int price;
+}
+
+// Penyebab utama permainan memasuki kondisi akhir.
+enum GameEndReason {
+  lastKeeperStanding,
+  allKeepersEliminated,
+  economicCollapse,
+  playerEliminated,
+  maxRoundsReached,
 }

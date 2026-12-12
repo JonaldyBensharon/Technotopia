@@ -8,6 +8,7 @@ import '../screens/game_overview_screen.dart';
 import '../screens/game_over_screen.dart';
 import '../screens/preparation_screen.dart';
 import '../screens/round_result_screen.dart';
+import '../screens/statistics_screen.dart';
 
 // Satu sumber untuk berpindah antarlayar sesi permainan
 abstract final class GameRoutes {
@@ -39,6 +40,13 @@ abstract final class GameRoutes {
     } else {
       navigator.replace(oldRoute: current, newRoute: next);
     }
+  }
+
+  // Layar Statistik: seluruh pemain dan Keeper yang sedang masuk
+  static Route<void> statistics(String keeperName) {
+    return MaterialPageRoute<void>(
+      builder: (_) => StatisticsScreen(keeperName: keeperName),
+    );
   }
 
   // Layar overview untuk permainan baru dengan tombol "Mulai"

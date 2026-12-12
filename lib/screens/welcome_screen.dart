@@ -87,10 +87,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => GameOverviewScreen(
-          game: game,
-          isResume: savedGame != null,
-        ),
+        builder: (context) =>
+            GameOverviewScreen(game: game, isResume: savedGame != null),
       ),
     );
 
@@ -199,10 +197,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           ),
           decoration: InputDecoration(
             hintText: 'Masukkan nama Keeper',
-            hintStyle: TextStyle(
-              color: AppColors.textHint,
-              fontSize: r.sp(15),
-            ),
+            hintStyle: TextStyle(color: AppColors.textHint, fontSize: r.sp(15)),
             prefixIcon: Icon(
               Icons.person_outline,
               size: r.dp(24),
@@ -282,10 +277,7 @@ class _AppLogo extends StatelessWidget {
 
     return Center(
       child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: r.dp(32),
-          vertical: r.dp(14),
-        ),
+        padding: EdgeInsets.symmetric(horizontal: r.dp(32), vertical: r.dp(14)),
         decoration: BoxDecoration(
           color: AppColors.primary,
           borderRadius: BorderRadius.circular(r.dp(20)),
@@ -310,22 +302,16 @@ class _GuideCard extends StatelessWidget {
   static const List<({String title, String description})> _items = [
     (
       title: 'Keeper',
-      description:
-          'Organisasi pengelola dan pelindung Secret. Anda akan berperan sebagai Keeper.',
+      description: 'Organisasi pengelola dan pelindung Secret. Anda akan berperan sebagai Keeper.',
     ),
     (
       title: 'Perusahaan',
-      description:
-          'Perusahaan teknologi yang menghasilkan Koin dan memiliki Secret yang perlu dilindungi.',
+      description: 'Perusahaan teknologi yang menghasilkan Koin dan memiliki Secret yang perlu dilindungi.',
     ),
-    (
-      title: 'Secret',
-      description: 'Informasi rahasia milik perusahaan.',
-    ),
+    (title: 'Secret', description: 'Informasi rahasia milik perusahaan.'),
     (
       title: 'Koin',
-      description:
-          'Sumber daya untuk membayar layanan operasional, dan meningkatkan infrastruktur.',
+      description: 'Sumber daya untuk membayar layanan operasional, dan meningkatkan infrastruktur.',
     ),
     (
       title: 'Reputasi',
@@ -349,7 +335,7 @@ class _GuideCard extends StatelessWidget {
         children: [
           Center(
             child: Text(
-              'Panduan',
+              'Glosarium',
               style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: r.sp(18),

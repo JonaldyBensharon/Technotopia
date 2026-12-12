@@ -6,6 +6,7 @@ import '../models/keeper.dart';
 import '../services/game_config.dart';
 import '../services/game_session.dart';
 import '../services/game_state.dart';
+import '../services/game_history_store.dart';
 import '../utils/formatters.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
@@ -50,7 +51,12 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
 
-    if (restart) _game = GameState.initial(playerName: _player.name);
+    if (restart) {
+      // Permainan lama yang sudah berakhir tetap dicatat sebelum diganti
+      await GameHistoryStore.record(_game);
+      if (!mounted) return;
+      _game = GameState.initial(playerName: _player.name);
+    }
     final session = GameSession(_game);
     _game.startGame();
 
@@ -71,6 +77,10 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
       // Data ditampilkan kembali tepat seperti saat sesi ditinggalkan
       if (mounted) setState(() => _isProcessing = false);
     }
+  }
+
+  void _openStatistics() {
+    Navigator.of(context).push(GameRoutes.statistics(_player.name));
   }
 
   Future<void> _restartGame() async {
@@ -137,11 +147,9 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
                   width: contentWidth,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: minHeight),
-                    child: IntrinsicHeight(
-                      child: twoColumns
-                          ? _buildTwoColumnBody(r, columnGap)
-                          : _buildSingleColumnBody(r),
-                    ),
+                    child: twoColumns
+                        ? _buildTwoColumnBody(r, columnGap)
+                        : _buildSingleColumnBody(r),
                   ),
                 ),
               ),
@@ -163,7 +171,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
         _buildRivalPanels(r),
         SizedBox(height: r.dp(14)),
         _buildPlayerPanel(),
-        const Spacer(),
+        SizedBox(height: r.dp(24)),
         _buildActions(),
       ],
     );
@@ -175,33 +183,33 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
       children: [
         _buildHeader(),
         SizedBox(height: r.dp(14)),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildCityPanel(),
-                    SizedBox(height: r.dp(14)),
-                    _buildRivalPanels(r),
-                  ],
-                ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildCityPanel(),
+                  SizedBox(height: r.dp(14)),
+                  _buildRivalPanels(r),
+                ],
               ),
-              SizedBox(width: columnGap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildPlayerPanel(),
-                    const Spacer(),
-                    _buildActions(),
-                  ],
-                ),
+            ),
+            SizedBox(width: columnGap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildPlayerPanel(),
+                  SizedBox(height: r.dp(24)),
+                  _buildActions(),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -211,6 +219,12 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
     return GameHeader(
       onBack: _isProcessing ? null : () => Navigator.of(context).pop(),
       backTooltip: 'Kembali',
+      action: GameHeaderAction(
+        label: 'Statistik',
+        icon: Icons.bar_chart_rounded,
+        tooltip: 'Statistik',
+        onPressed: _isProcessing ? null : _openStatistics,
+      ),
     );
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -13,7 +14,7 @@ import '../widgets/info_panel.dart';
 import '../widgets/keeper_leaderboard.dart';
 import '../widgets/session_frame.dart';
 
-/// Layar akhir yang hanya ditampilkan ketika GameState menyatakan permainan berakhir.
+// Layar akhir yang hanya ditampilkan ketika GameState menyatakan permainan berakhir.
 class GameOverScreen extends StatefulWidget {
   const GameOverScreen({super.key, required this.session});
 
@@ -36,6 +37,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_session.recordResult());
     _session.exitRequested.addListener(_onExitRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onExitRequested());
   }
@@ -95,36 +97,40 @@ class _GameOverScreenState extends State<GameOverScreen> {
                         maxWidth: r.maxContentWidth,
                         minHeight: minHeight,
                       ),
-                      child: IntrinsicHeight(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildHeader(r),
-                            SizedBox(height: r.dp(12)),
-                            _buildOutcomePanel(r),
-                            SizedBox(height: r.dp(15)),
-                            KeeperLeaderboard(
-                              game: _game,
-                              sortByReputation: _sortByReputation,
-                              onSortChanged: (value) =>
-                                  setState(() => _sortByReputation = value),
-                            ),
-                            SizedBox(height: r.dp(15)),
-                            _buildCityPanel(),
-                            SizedBox(height: r.dp(15)),
-                            _buildAchievementPanel(),
-                            const Spacer(),
-                            GameActionBar(
-                              buttons: [
-                                GameButton(
-                                  onPressed:
-                                      _isLeaving ? null : _returnToOverview,
-                                  child: const Text('Kembali'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildHeader(r),
+                              SizedBox(height: r.dp(12)),
+                              _buildOutcomePanel(r),
+                              SizedBox(height: r.dp(15)),
+                              KeeperLeaderboard(
+                                game: _game,
+                                sortByReputation: _sortByReputation,
+                                onSortChanged: (value) => setState(
+                                    () => _sortByReputation = value),
+                              ),
+                              SizedBox(height: r.dp(15)),
+                              _buildCityPanel(),
+                              SizedBox(height: r.dp(15)),
+                              _buildAchievementPanel(),
+                            ],
+                          ),
+                          GameActionBar(
+                            buttons: [
+                              GameButton(
+                                onPressed:
+                                    _isLeaving ? null : _returnToOverview,
+                                child: const Text('Kembali'),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ),

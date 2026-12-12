@@ -52,6 +52,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
 
     if (restart) _game = GameState.initial(playerName: _player.name);
     final session = GameSession(_game);
+    _game.startGame();
 
     try {
       // Permainan dianggap dimulai sejak progres pertama disimpan
@@ -289,15 +290,12 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
 
     if (!_isResume) return GameActionBar(buttons: [continueButton]);
 
-    return GameActionBar(
-      buttons: [
-        GameButton(
-          tone: GameButtonTone.accent,
-          onPressed: _isProcessing ? null : _restartGame,
-          child: const Text('Ulangi'),
-        ),
-        continueButton,
-      ],
+    return GameChoiceBar(
+      secondaryLabel: 'Ulangi',
+      onSecondary: _isProcessing ? null : _restartGame,
+      primaryLabel: 'Lanjut',
+      onPrimary: () => _openPreparation(restart: false),
+      isPrimaryLoading: _isProcessing,
     );
   }
 }

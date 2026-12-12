@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
 import 'game_panel.dart';
+import 'game_value_text.dart';
 
 // Judul bagian dengan keterangan opsional di kanan
 class GameSectionTitle extends StatelessWidget {
@@ -82,9 +83,8 @@ class GameInfoRow extends StatelessWidget {
             ),
           ),
           SizedBox(width: r.dp(8)),
-          Text(
+          GameValueText(
             value,
-            textAlign: TextAlign.right,
             style: TextStyle(
               color: valueColor ?? AppColors.textPrimary,
               fontSize: r.sp(14),
@@ -98,7 +98,7 @@ class GameInfoRow extends StatelessWidget {
   }
 }
 
-// Judul bagian + kartu berisi baris informasi (desain dasar layar overview)
+// Judul bagian + kartu berisi baris informasi
 class GameInfoPanel extends StatelessWidget {
   const GameInfoPanel({
     super.key,
@@ -131,6 +131,54 @@ class GameInfoPanel extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// Kontainer pemberitahuan: judul dan pesan di tengah
+class GameNoticePanel extends StatelessWidget {
+  const GameNoticePanel({
+    super.key,
+    required this.title,
+    required this.message,
+    this.footer = const [],
+  });
+
+  final String title;
+  final String message;
+  final List<Widget> footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Responsive.of(context);
+
+    return GamePanel(
+      padding: EdgeInsets.symmetric(horizontal: r.dp(14), vertical: r.dp(13)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: r.sp(16),
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          SizedBox(height: r.dp(4)),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: r.sp(14),
+              height: 1.35,
+            ),
+          ),
+          ...footer,
+        ],
+      ),
     );
   }
 }

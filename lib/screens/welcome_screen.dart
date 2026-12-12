@@ -3,10 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/app_settings.dart';
 import '../services/game_progress_store.dart';
 import '../services/game_state.dart';
 import 'game_overview_screen.dart';
+import 'settings_screen.dart';
 import '../utils/app_colors.dart';
+import '../utils/formatters.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
 
@@ -182,66 +185,119 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final contentWidth = math.max(
-              0.0,
-              math.min(
-                constraints.maxWidth - (horizontalPadding * 2),
-                r.maxContentWidth,
-              ),
-            );
-            final minContentHeight = math.max(
-              0.0,
-              constraints.maxHeight - topPadding - bottomPadding,
-            );
+        child: Stack(
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final contentWidth = math.max(
+                  0.0,
+                  math.min(
+                    constraints.maxWidth - (horizontalPadding * 2),
+                    r.maxContentWidth,
+                  ),
+                );
+                final minContentHeight = math.max(
+                  0.0,
+                  constraints.maxHeight - topPadding - bottomPadding,
+                );
 
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                topPadding,
-                horizontalPadding,
-                bottomPadding,
-              ),
-              child: Center(
-                child: SizedBox(
-                  width: contentWidth,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: minContentHeight),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const _AppLogo(),
-                          SizedBox(height: r.dp(15)),
-                          Text(
-                            'Permainan Simulasi\nPengelolaan Sumber Daya',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: r.sp(18),
-                              height: 1.2,
-                              fontWeight: FontWeight.w600,
-                            ),
+                return SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    topPadding,
+                    horizontalPadding,
+                    bottomPadding,
+                  ),
+                  child: Center(
+                    child: SizedBox(
+                      width: contentWidth,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: minContentHeight),
+                        child: IntrinsicHeight(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const _AppLogo(),
+                              SizedBox(height: r.dp(15)),
+                              Text(
+                                'Permainan Simulasi\nPengelolaan Sumber Daya',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: r.sp(18),
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(height: r.dp(15)),
+                              const _GuideCard(),
+                              const Spacer(),
+                              _buildHighScoreNotice(r),
+                              if (_lastKeeperName != null) ...[
+                                SizedBox(height: r.dp(12)),
+                                _buildResumeNotice(r),
+                              ],
+                              SizedBox(height: r.dp(12)),
+                              _buildNameField(r),
+                              _buildStartAction(),
+                            ],
                           ),
-                          SizedBox(height: r.dp(15)),
-                          const _GuideCard(),
-                          const Spacer(),
-                          if (_lastKeeperName != null) ...[
-                            _buildResumeNotice(r),
-                            SizedBox(height: r.dp(12)),
-                          ],
-                          _buildNameField(r),
-                          _buildStartAction(),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
+                );
+              },
+            ),
+            Positioned(
+              top: r.dp(4),
+              right: r.dp(4),
+              child: IconButton(
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const SettingsScreen(),
+                    ),
+                  );
+                  // Perbarui skor tertinggi bila berubah di layar pengaturan
+                  if (mounted) setState(() {});
+                },
+                icon: Icon(Icons.settings, size: r.dp(26)),
+                color: AppColors.primary,
+                tooltip: 'Pengaturan',
               ),
-            );
-          },
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildHighScoreNotice(Responsive r) {
+    final highScore = AppSettings.instance.highScore;
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(r.dp(16), r.dp(10), r.dp(16), r.dp(10)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.border, width: 1.2),
+        borderRadius: BorderRadius.circular(r.dp(12)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.emoji_events, size: r.dp(20), color: AppColors.coin),
+          SizedBox(width: r.dp(10)),
+          Expanded(
+            child: Text(
+              'Skor Tertinggi: ${AppFormatters.number(highScore)}',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: r.sp(13),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

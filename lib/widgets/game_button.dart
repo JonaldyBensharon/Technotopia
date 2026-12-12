@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/game_audio.dart';
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
 
@@ -39,10 +40,18 @@ class GameButton extends StatelessWidget {
       GameButtonTone.accent => (AppColors.coin, AppColors.primary),
     };
 
+    // Efek klik hanya diputar bila tombol benar-benar aktif
+    final VoidCallback? handler = onPressed == null
+        ? null
+        : () {
+            GameAudio.instance.play(GameSfx.click);
+            onPressed!();
+          };
+
     final button = SizedBox(
       height: r.dp(48),
       child: FilledButton(
-        onPressed: isLoading ? null : onPressed,
+        onPressed: isLoading ? null : handler,
         style: FilledButton.styleFrom(
           backgroundColor: background,
           foregroundColor: foreground,
@@ -94,10 +103,16 @@ class GameActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = Responsive.of(context);
+    final VoidCallback? handler = onPressed == null
+        ? null
+        : () {
+            GameAudio.instance.play(GameSfx.click);
+            onPressed!();
+          };
     return SizedBox(
       height: r.dp(46),
       child: FilledButton(
-        onPressed: onPressed,
+        onPressed: handler,
         style: FilledButton.styleFrom(
           backgroundColor: color,
           foregroundColor: AppColors.primary,

@@ -29,6 +29,8 @@ class GameState {
     this.totalPlayerSecretsLeaked = 0,
     this.completedRounds = 0,
     this.endedAfterElimination = false,
+    this.playerActiveRounds = 0,
+    this.playerPriceSum = 0,
   }) : _random = random;
 
   factory GameState.initial({required String playerName, Random? random}) {
@@ -81,6 +83,8 @@ class GameState {
   int totalPlayerSecretsLeaked;
   int completedRounds;
   bool endedAfterElimination;
+  int playerActiveRounds;
+  int playerPriceSum;
 
   final List<CompanyOffer> pendingPlayerOffers = [];
 
@@ -164,6 +168,8 @@ class GameState {
               ? json['round'] as int
               : max(0, (json['round'] as int) - 1)),
       endedAfterElimination: json['endedAfterElimination'] as bool? ?? false,
+      playerActiveRounds: json['playerActiveRounds'] as int? ?? 0,
+      playerPriceSum: json['playerPriceSum'] as int? ?? 0,
     );
     for (final raw in (json['pendingPlayerOffers'] as List<dynamic>? ?? [])) {
       final offer = raw as Map<String, dynamic>;
@@ -208,6 +214,8 @@ class GameState {
     'totalPlayerSecretsLeaked': totalPlayerSecretsLeaked,
     'completedRounds': completedRounds,
     'endedAfterElimination': endedAfterElimination,
+    'playerActiveRounds': playerActiveRounds,
+    'playerPriceSum': playerPriceSum,
     'report': report?.toJson(),
     'pendingPlayerOffers': pendingPlayerOffers
         .map((o) => {'companyId': o.company.id, 'price': o.price})
@@ -482,6 +490,10 @@ class GameState {
     if (sessionPhase != SessionPhase.preparation || isGameOver) return;
 
     final playerWasActive = player.isActive;
+    if (playerWasActive) {
+      playerActiveRounds++;
+      playerPriceSum += player.managementPrice;
+    }
     NpcStrategy.prepare(this);
     final playerContractsAtStart = List<SecretContract>.of(player.contracts);
     final managedAtStart = {

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'game_history_store.dart';
 import 'game_progress_store.dart';
 import 'game_state.dart';
 
@@ -19,6 +20,14 @@ class GameSession {
 
   Future<void> save() => GameProgressStore.save(keeperName, game);
 
+  // Mencatat hasil permainan yang telah berakhir ke riwayat statistik
+  // permainan yang belum berakhir diabaikan
+  Future<void> recordResult() => GameHistoryStore.record(game);
+
   // Menghapus progres setelah permainan berakhir
-  Future<void> discard() => GameProgressStore.remove(keeperName);
+  // Hasil permainan dicatat lebih dulu agar tidak hilang bersama progres
+  Future<void> discard() async {
+    await recordResult();
+    await GameProgressStore.remove(keeperName);
+  }
 }

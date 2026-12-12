@@ -95,7 +95,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         .push(
           MaterialPageRoute<void>(
             builder: (context) => GameOverviewScreen(
-              game: savedGame,
+              game: savedGame!,
               isResume: true,
             ),
           ),

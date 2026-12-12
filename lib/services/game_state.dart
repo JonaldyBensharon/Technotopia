@@ -13,13 +13,22 @@ class GameState {
     required this.keepers,
     required Random random,
     this.round = 1,
-    this.sessionPhase = 'preparation',
+    this.sessionPhase = SessionPhase.preparation,
     this.remainingTimerMilliseconds,
     this.report,
     this.playerCoinsStart = GameConfig.initialKeeperCoins,
     this.playerReputationStart = GameConfig.initialReputation,
     this.playerManagedStart = 0,
     this.pendingSelectionCount,
+    this.gameStartedAt,
+    this.gameEndedAt,
+    this.totalCityProduction = 0,
+    this.totalKeeperPayments = 0,
+    this.totalPlayerCoinsEarned = 0,
+    this.totalPlayerSecretsAcquired = 0,
+    this.totalPlayerSecretsLeaked = 0,
+    this.completedRounds = 0,
+    this.endedByObserverChoice = false,
   }) : _random = random;
 
   factory GameState.initial({required String playerName, Random? random}) {
@@ -52,7 +61,7 @@ class GameState {
 
   // Data sesi untuk pemulihan
   // putaran pertama belum menggunakan timer.
-  String sessionPhase;
+  SessionPhase sessionPhase;
   int? remainingTimerMilliseconds;
 
   GameRoundReport? report;
@@ -60,6 +69,22 @@ class GameState {
   int playerReputationStart;
   int playerManagedStart;
   int? pendingSelectionCount;
+
+  // Statistik kumulatif permainan
+  // disimpan agar tetap akurat saat sesi dilanjutkan.
+  DateTime? gameStartedAt;
+  DateTime? gameEndedAt;
+  int totalCityProduction;
+  int totalKeeperPayments;
+  int totalPlayerCoinsEarned;
+  int totalPlayerSecretsAcquired;
+  int totalPlayerSecretsLeaked;
+  int completedRounds;
+
+  // True hanya ketika pemain yang sudah tereliminasi memilih mengakhiri permainan
+  // Eliminasi pemain tidak otomatis menghentikan simulasi NPC
+  bool endedByObserverChoice;
+
   final List<CompanyOffer> pendingPlayerOffers = [];
 
   // Membentuk ulang seluruh kondisi permainan dari data penyimpanan lokal
@@ -109,12 +134,14 @@ class GameState {
       }
       return k;
     }).toList();
+    final phase = SessionPhase.values.asNameMap()[json['sessionPhase']] ??
+        SessionPhase.preparation;
     final state = GameState._(
       companies: companies,
       keepers: keepers,
       random: Random(),
       round: json['round'] as int,
-      sessionPhase: json['sessionPhase'] as String? ?? 'preparation',
+      sessionPhase: phase,
       remainingTimerMilliseconds: json['remainingTimerMilliseconds'] as int?,
       report: json['report'] is Map<String, dynamic>
           ? GameRoundReport.fromJson(json['report'] as Map<String, dynamic>)
@@ -124,6 +151,19 @@ class GameState {
       playerReputationStart: json['playerReputationStart'] as int? ?? 0,
       playerManagedStart: json['playerManagedStart'] as int? ?? 0,
       pendingSelectionCount: json['pendingSelectionCount'] as int?,
+      gameStartedAt: DateTime.tryParse(json['gameStartedAt'] as String? ?? ''),
+      gameEndedAt: DateTime.tryParse(json['gameEndedAt'] as String? ?? ''),
+      totalCityProduction: json['totalCityProduction'] as int? ?? 0,
+      totalKeeperPayments: json['totalKeeperPayments'] as int? ?? 0,
+      totalPlayerCoinsEarned: json['totalPlayerCoinsEarned'] as int? ?? 0,
+      totalPlayerSecretsAcquired:
+          json['totalPlayerSecretsAcquired'] as int? ?? 0,
+      totalPlayerSecretsLeaked: json['totalPlayerSecretsLeaked'] as int? ?? 0,
+      completedRounds: json['completedRounds'] as int? ??
+          (phase != SessionPhase.preparation && json['report'] != null
+              ? json['round'] as int
+              : max(0, (json['round'] as int) - 1)),
+      endedByObserverChoice: json['endedByObserverChoice'] as bool? ?? false,
     );
     for (final raw in (json['pendingPlayerOffers'] as List<dynamic>? ?? [])) {
       final offer = raw as Map<String, dynamic>;
@@ -135,21 +175,39 @@ class GameState {
       }
     }
     // Fase hasil tanpa laporan tidak dapat ditampilkan
-    if (state.sessionPhase == 'result' && state.report == null) {
-      state.sessionPhase = 'preparation';
+    if (state.sessionPhase != SessionPhase.preparation &&
+        state.report == null) {
+      state.sessionPhase = SessionPhase.preparation;
     }
+
+    // Jika dua Keeper NPC masih aktif, lanjutkan sebagai pengamat
+    if (!state.player.isActive &&
+        state.sessionPhase == SessionPhase.result &&
+        !state.isGameOver) {
+      state.sessionPhase = SessionPhase.eliminated;
+    }
+
     return state;
   }
 
   // Data mencakup kondisi ekonomi, kontrak, dan progres setiap Keeper.
   Map<String, dynamic> toJson() => {
         'round': round,
-        'sessionPhase': sessionPhase,
+        'sessionPhase': sessionPhase.name,
         'remainingTimerMilliseconds': remainingTimerMilliseconds,
         'playerCoinsStart': playerCoinsStart,
         'playerReputationStart': playerReputationStart,
         'playerManagedStart': playerManagedStart,
         'pendingSelectionCount': pendingSelectionCount,
+        'gameStartedAt': gameStartedAt?.toIso8601String(),
+        'gameEndedAt': gameEndedAt?.toIso8601String(),
+        'totalCityProduction': totalCityProduction,
+        'totalKeeperPayments': totalKeeperPayments,
+        'totalPlayerCoinsEarned': totalPlayerCoinsEarned,
+        'totalPlayerSecretsAcquired': totalPlayerSecretsAcquired,
+        'totalPlayerSecretsLeaked': totalPlayerSecretsLeaked,
+        'completedRounds': completedRounds,
+        'endedByObserverChoice': endedByObserverChoice,
         'report': report?.toJson(),
         'pendingPlayerOffers': pendingPlayerOffers
             .map((o) => {'companyId': o.company.id, 'price': o.price})
@@ -196,6 +254,13 @@ class GameState {
 
   List<Keeper> get rivals => keepers.where((k) => k.type.isNpc).toList();
 
+  // Kondisi Keeper NPC setelah keputusan persiapannya pada putaran berjalan
+  List<Keeper> previewRivals() {
+    final preview = GameState.fromJson(toJson());
+    NpcStrategy.prepare(preview);
+    return preview.rivals;
+  }
+
   Iterable<Company> get activeCompanies => companies.where((c) => c.isActive);
 
   int get activeCompanyCount => activeCompanies.length;
@@ -215,23 +280,92 @@ class GameState {
   }
 
   bool get isGameOver =>
-      round >= GameConfig.maxRounds ||
+      completedRounds >= GameConfig.maxRounds ||
       activeCompanyCount == 0 ||
       activeKeeperCount <= 1 ||
-      !player.isActive;
+      endedByObserverChoice;
 
-  String get gameOverMessage {
-    if (activeCompanyCount == 0) return 'Economic Collapse';
-    if (activeKeeperCount == 0) return 'Seluruh Keeper telah berhenti beroperasi.';
-    if (activeKeeperCount == 1) {
-      return keepers.firstWhere((k) => k.isActive).type == KeeperType.player
-          ? 'Anda menjadi satu-satunya Keeper yang bertahan.'
-          : 'Hanya satu Keeper yang tersisa. Permainan berakhir.';
+  // Penyebab pemenang dipilih dengan prioritas kondisi eliminasi Keeper sebelum kondisi
+  // ekonomi atau batas putaran sehingga satu Keeper terakhir tetap dinyatakan menang.
+  GameEndReason? get gameEndReason {
+    if (!isGameOver) return null;
+    if (activeKeeperCount == 1) return GameEndReason.lastKeeperStanding;
+    if (activeKeeperCount == 0) return GameEndReason.allKeepersEliminated;
+    if (activeCompanyCount == 0) return GameEndReason.economicCollapse;
+    if (completedRounds >= GameConfig.maxRounds) {
+      return GameEndReason.maxRoundsReached;
     }
-    if (!player.isActive) return 'Keeper Anda kehabisan Koin dan berhenti beroperasi.';
-    if (round >= GameConfig.maxRounds) return 'Batas maksimal 20 putaran tercapai.';
-    return 'Permainan berakhir.';
+    if (endedByObserverChoice) return GameEndReason.playerEliminated;
+    return null;
   }
+
+  String get gameOverMessage => switch (gameEndReason) {
+        GameEndReason.lastKeeperStanding =>
+          'Hanya tersisa satu Keeper yang beroperasi di Technotopia.',
+        GameEndReason.allKeepersEliminated =>
+          'Seluruh Keeper telah berhenti beroperasi.',
+        GameEndReason.economicCollapse =>
+          'Tidak ada perusahaan yang tersisa untuk menopang Technotopia.',
+        GameEndReason.playerEliminated =>
+          'Keeper Anda kehabisan Koin dan berhenti beroperasi.',
+        GameEndReason.maxRoundsReached =>
+          'Permainan telah berlangsung selama ${GameConfig.maxRounds} putaran.',
+        null => 'Permainan berakhir.',
+      };
+
+  String get gameOverTitle => switch (gameEndReason) {
+        GameEndReason.lastKeeperStanding => 'Hanya Tersisa Satu Keeper',
+        GameEndReason.allKeepersEliminated => 'Seluruh Keeper Tereliminasi',
+        GameEndReason.economicCollapse => 'Perekonomian Kota telah Hancur',
+        GameEndReason.playerEliminated => 'Keeper Anda Tereliminasi',
+        GameEndReason.maxRoundsReached => 'Batas Putaran Maksimal',
+        null => 'Permainan Berakhir',
+      };
+
+  void startGame() {
+    gameStartedAt ??= DateTime.now();
+  }
+
+  // Mengakhiri simulasi secara manual hanya dari layar pengamat
+  void endAfterPlayerElimination() {
+    if (player.isActive || isGameOver) return;
+    endedByObserverChoice = true;
+    gameEndedAt ??= DateTime.now();
+  }
+
+  Duration get gameDuration {
+    final started = gameStartedAt;
+    if (started == null) return Duration.zero;
+    final ended = gameEndedAt ?? DateTime.now();
+    final difference = ended.difference(started);
+    return difference.isNegative ? Duration.zero : difference;
+  }
+
+  // Keeper yang masih beroperasi selalu di atas yang tereliminasi, lalu
+  // diurutkan menurut nilai pilihan dan nilai kedua sebagai penentu seri
+  List<Keeper> rankedKeepers({bool byReputation = true}) {
+    final ranked = List<Keeper>.of(keepers);
+    final originalOrder = {for (var i = 0; i < keepers.length; i++) keepers[i]: i};
+    ranked.sort((a, b) {
+      if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+      final reputation = b.reputation.compareTo(a.reputation);
+      final coins = b.coins.compareTo(a.coins);
+      final primary = byReputation ? reputation : coins;
+      if (primary != 0) return primary;
+      final secondary = byReputation ? coins : reputation;
+      if (secondary != 0) return secondary;
+      return originalOrder[a]!.compareTo(originalOrder[b]!);
+    });
+    return ranked;
+  }
+
+  // Keeper aktif teratas menurut Reputasi, lalu Koin
+  Keeper? get winner =>
+      !isGameOver || activeKeeperCount == 0 ? null : rankedKeepers().first;
+
+  int get averageKeeperPaymentPerRound => completedRounds == 0
+      ? 0
+      : (totalKeeperPayments / completedRounds).round();
 
   // Mengacak produksi koin setiap perusahaan satu kali per putaran
   void rollCompanyIncomes() {
@@ -319,8 +453,9 @@ class GameState {
 
   // Menyelesaikan satu putaran dan membentuk tawaran kontrak untuk putaran berikutnya
   void playRound() {
-    if (sessionPhase == 'result' || !player.isActive) return;
+    if (sessionPhase != SessionPhase.preparation || isGameOver) return;
 
+    final playerWasActive = player.isActive;
     NpcStrategy.prepare(this);
     final playerContractsAtStart = List<SecretContract>.of(player.contracts);
     final managedAtStart = {
@@ -339,6 +474,7 @@ class GameState {
     }
 
     final protected = <int, (Keeper, SecretContract)>{};
+    var keeperPaymentsThisRound = 0;
     for (final keeper in keepers.where((k) => k.isActive)) {
       for (final contract in List<SecretContract>.of(keeper.contracts)) {
         final company = contract.company;
@@ -351,6 +487,10 @@ class GameState {
           company.coins -= contract.price;
           keeper.coins += contract.price;
           keeper.roundRevenue += contract.price;
+          keeperPaymentsThisRound += contract.price;
+          if (keeper.type == KeeperType.player) {
+            totalPlayerSecretsAcquired++;
+          }
           protected[company.id] = (keeper, contract);
         }
       }
@@ -398,16 +538,22 @@ class GameState {
       keeper.contracts.clear();
     }
 
-    // Income dan kontrak berikutnya hanya dibentuk jika permainan berlanjut.
+    // Income dan kontrak berikutnya hanya dibentuk jika permainan berlanjut
     if (round < GameConfig.maxRounds &&
         activeCompanyCount > 0 &&
-        activeKeeperCount > 1 &&
-        player.isActive) {
+        activeKeeperCount > 1) {
       rollCompanyIncomes();
       _createNextRoundOffers();
     } else {
       pendingPlayerOffers.clear();
     }
+
+    // Akumulasi statistik dilakukan satu kali setelah seluruh transaksi putaran selesai
+    totalCityProduction += cityProduction;
+    totalKeeperPayments += keeperPaymentsThisRound;
+    totalPlayerCoinsEarned += player.roundRevenue;
+    totalPlayerSecretsLeaked += playerLeaks;
+    completedRounds++;
 
     report = GameRoundReport(
       round: round,
@@ -425,8 +571,47 @@ class GameState {
       playerCompanyIdsAtStart:
           playerContractsAtStart.map((c) => c.company.id).toList(),
     );
-    sessionPhase = 'result';
     remainingTimerMilliseconds = null;
+
+    if (!player.isActive && !isGameOver) {
+      // Pemain yang tereliminasi tidak perlu melewati sesi pemilihan tawaran
+      // Kontrak putaran berikutnya telah dialokasikan langsung kepada Keeper NPC
+      if (playerWasActive) {
+        sessionPhase = SessionPhase.eliminated;
+      } else {
+        _advanceObserverRound();
+      }
+    } else {
+      sessionPhase = SessionPhase.result;
+    }
+
+    if (isGameOver) gameEndedAt ??= DateTime.now();
+  }
+
+  // Melanjutkan permainan sebagai pengamat dari hasil putaran khusus
+  void continueAsObserver() {
+    if (sessionPhase != SessionPhase.eliminated || isGameOver) return;
+    _advanceObserverRound();
+  }
+
+  // Memajukan permainan pengamat setelah satu putaran selesai
+  // Tidak ada pemilihan tawaran oleh pemain karena Keeper pemain sudah tidak aktif
+  void _advanceObserverRound() {
+    round++;
+    for (final keeper in keepers) {
+      keeper
+        ..roundRevenue = 0
+        ..roundExpenses = 0
+        ..roundCompensation = 0;
+    }
+    playerCoinsStart = player.coins;
+    playerReputationStart = player.reputation;
+    playerManagedStart = 0;
+    pendingPlayerOffers.clear();
+    pendingSelectionCount = null;
+    report = null;
+    remainingTimerMilliseconds = null;
+    sessionPhase = SessionPhase.preparation;
   }
 
   // Pembayaran normal: harga <= income dan <= saldo
@@ -447,7 +632,7 @@ class GameState {
     return min(risk, 1.0).toDouble();
   }
 
-  SecretLeak _applyLeak(Keeper keeper, SecretContract contract) {
+  void _applyLeak(Keeper keeper, SecretContract contract) {
     final company = contract.company;
     company
       ..isActive = false
@@ -466,13 +651,6 @@ class GameState {
       ..roundCompensation += paid
       ..reputation -= loss;
     if (bankrupt || keeper.coins <= 0) keeper.isActive = false;
-    return SecretLeak(
-      keeper: keeper,
-      company: company,
-      compensationPaid: paid,
-      reputationLoss: loss,
-      keeperBankrupt: !keeper.isActive,
-    );
   }
 
   void _createNextRoundOffers() {
@@ -569,7 +747,7 @@ class GameState {
   }
 
   void completeResultSelection(int acceptedCount) {
-    if (sessionPhase != 'result') return;
+    if (sessionPhase != SessionPhase.result) return;
     final count = acceptedCount.clamp(0, maxAcceptableOffers).toInt();
     for (final offer in pendingPlayerOffers.take(count)) {
       if (player.isActive &&
@@ -603,7 +781,7 @@ class GameState {
     playerManagedStart = player.managedSecrets;
     report = null;
     pendingSelectionCount = null;
-    sessionPhase = 'preparation';
+    sessionPhase = SessionPhase.preparation;
     remainingTimerMilliseconds = null;
   }
 }

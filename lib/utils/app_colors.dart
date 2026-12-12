@@ -8,10 +8,10 @@ abstract final class AppColors {
   static const Color onPrimary = Color(0xFFFFFFFF);
 
   // Permukaan (kartu, kolom input)
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color inputFill = Color(0xFFF7F8FC);
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color outline = Color(0xFF989898);
+  static const Color surface = Color(0xFFFFF8EA);
+  static const Color inputFill = Color(0xFFFFFFFF);
+  static const Color border = Color(0xFFE8E4DB);
+  static const Color outline = Color(0xFFB9B2A5);
 
   // Teks
   static const Color textPrimary = primary;

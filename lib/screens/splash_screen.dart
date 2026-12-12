@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../services/app_settings.dart';
 import '../utils/app_colors.dart';
 import 'welcome_screen.dart';
 
-// Layar pembuka
+// Splash screen
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
-  static const Duration displayDuration = Duration(milliseconds: 1600);
+  static const Duration displayDuration = Duration(milliseconds: 5000);
+
+  // Samakan warna dengan native splash Android.
+  static const Color backgroundColor = AppColors.background;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -21,7 +25,11 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _openWelcomeScreen() async {
-    await Future<void>.delayed(SplashScreen.displayDuration);
+    await Future.wait<void>([
+      Future<void>.delayed(SplashScreen.displayDuration),
+      AppSettings.instance.load(),
+    ]);
+
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
@@ -36,49 +44,98 @@ class _SplashScreenState extends State<SplashScreen> {
     );
   }
 
+  Widget _buildLogoFallback() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xFF192B3C),
+        borderRadius: BorderRadius.circular(36),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text(
+            'T',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 112,
+              height: 0.95,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: 66,
+            height: 11,
+            decoration: BoxDecoration(
+              color: AppColors.coin,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final logoSize = MediaQuery.sizeOf(context).width * 0.52;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: SplashScreen.backgroundColor,
       body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(
-                'assets/branding/splash_logo.png',
-                width: 148,
-                height: 148,
-                fit: BoxFit.contain,
-                semanticLabel: 'Logo Technotopia',
-              ),
-              const SizedBox(height: 26),
-              const Text(
-                'Technotopia',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6,
+        child: Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: logoSize,
+                      height: logoSize,
+                      child: Image.asset(
+                        'assets/branding/app_icon.png',
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Logo Technotopia',
+                        errorBuilder: (context, error, stackTrace) {
+                          debugPrint('Gagal memuat logo Technotopia: $error');
+                          return _buildLogoFallback();
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 30),
+                    const Text(
+                      'Technotopia',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 28),
+                      child: Text(
+                        'Permainan Simulasi\n'
+                        'Pengelolaan Sumber Daya',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 17,
+                          height: 1.35,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 28),
-                child: Text(
-                  'Permainan Simulasi\nPengelolaan Sumber Daya',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 17,
-                    height: 1.35,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 44),
-              const SizedBox(
+            ),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 28),
+              child: SizedBox(
                 width: 25,
                 height: 25,
                 child: CircularProgressIndicator(
@@ -86,8 +143,8 @@ class _SplashScreenState extends State<SplashScreen> {
                   color: AppColors.primary,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

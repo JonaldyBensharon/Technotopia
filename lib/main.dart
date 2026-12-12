@@ -3,15 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'screens/splash_screen.dart';
-import 'screens/welcome_screen.dart';
-import 'services/app_settings.dart';
 import 'services/game_audio.dart';
 import 'utils/app_colors.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  // Preferensi dan pra-muat SFX siap sebelum layar pertama tampil
-  await AppSettings.instance.load();
   unawaited(GameAudio.instance.warmUp());
   runApp(const TechnotopiaApp());
 }
@@ -36,7 +32,9 @@ class TechnotopiaApp extends StatelessWidget {
         ),
         snackBarTheme: const SnackBarThemeData(
           backgroundColor: AppColors.primary,
-          contentTextStyle: TextStyle(color: AppColors.onPrimary),
+          contentTextStyle: TextStyle(
+            color: AppColors.onPrimary,
+          ),
         ),
         fontFamily: 'Roboto',
       ),

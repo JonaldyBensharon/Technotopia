@@ -61,8 +61,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/branding/splash_logo.png
-    - assets/icon/
+    - assets/branding/app_icon.png
     - assets/sounds/
 
   # An image asset can refer to one or more resolution-specific "variants", see

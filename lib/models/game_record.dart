@@ -1,4 +1,3 @@
-import '../services/game_progress_store.dart';
 import '../services/game_state.dart';
 import 'game_models.dart';
 
@@ -40,6 +39,7 @@ int divideRounded(int numerator, int denominator) {
 class GameRecord {
   const GameRecord({
     required this.id,
+    required this.accountId,
     required this.keeperName,
     required this.endedAt,
     required this.category,
@@ -59,7 +59,7 @@ class GameRecord {
   });
 
   // Mengembalikan null bila permainan belum berakhir
-  static GameRecord? fromGame(GameState game) {
+  static GameRecord? fromGame(GameState game, {required String accountId}) {
     final reason = game.gameEndReason;
     if (reason == null) return null;
 
@@ -73,9 +73,10 @@ class GameRecord {
         : game.completedRounds;
 
     return GameRecord(
-      id: '${GameProgressStore.accountIdOf(player.name)}|'
+      id: '$accountId|'
           '${startedAt?.toUtc().toIso8601String() ?? 'unknown'}',
-      keeperName: player.name.trim(),
+      accountId: accountId,
+      keeperName: player.name,
       endedAt: game.gameEndedAt ?? DateTime.now(),
       category: GameEndCategory.fromReason(reason),
       cityFinalCoins: game.totalCityCoins,
@@ -112,6 +113,8 @@ class GameRecord {
 
     return GameRecord(
       id: id,
+      // Catatan lama tanpa accountId hanya dihitung pada statistik seluruh pemain
+      accountId: json['accountId'] as String? ?? '',
       keeperName: name,
       endedAt: DateTime.parse(json['endedAt'] as String),
       category: GameEndCategory.fromName(json['category']),
@@ -131,9 +134,10 @@ class GameRecord {
     );
   }
 
-  // Identitas permainan: akun Keeper dan waktu mulai
+  // Identitas permainan: ID akun Keeper dan waktu mulai
   // Dipakai agar permainan yang sama tidak tercatat dua kali
   final String id;
+  final String accountId;
   final String keeperName;
   final DateTime endedAt;
   final GameEndCategory category;
@@ -156,14 +160,12 @@ class GameRecord {
   final int playerSecretsLeaked;
   final int durationSeconds;
 
-  // Nama Keeper berperan sebagai akun sederhana: tanpa spasi tepi dan tidak peka huruf besar
-  String get accountId => GameProgressStore.accountIdOf(keeperName);
-
-  bool belongsTo(String keeperName) =>
-      accountId == GameProgressStore.accountIdOf(keeperName);
+  bool belongsTo(String accountId) =>
+      this.accountId.isNotEmpty && this.accountId == accountId;
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'accountId': accountId,
         'keeperName': keeperName,
         'endedAt': endedAt.toUtc().toIso8601String(),
         'category': category.name,

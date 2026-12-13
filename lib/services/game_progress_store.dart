@@ -2,26 +2,19 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../models/keeper_account.dart';
 import '../repositories/game_progress_repository.dart';
 import 'game_state.dart';
 
-// Pintu akses tunggal ke progres permainan, dipisahkan berdasarkan nama Keeper
-//
-// Integrasi backend: ganti repository dengan implementasi yang memanggil server
-// pada main()
+// Sumber akses ke progres permainan, dipisahkan berdasarkan ID akun Keeper
 abstract final class GameProgressStore {
   static GameProgressRepository repository = LocalGameProgressRepository();
 
   // Bernilai false bila progres hanya bertahan selama aplikasi terbuka
   static bool get isDeviceStorageAvailable => repository.isPersistent;
 
-  // Identitas akun sederhana: nama Keeper tanpa spasi tepi, tidak peka huruf besar
-  static String accountIdOf(String keeperName) =>
-      keeperName.trim().toLowerCase();
-
-  static Future<GameState?> load(String keeperName) async {
-    final accountId = accountIdOf(keeperName);
-    final raw = await repository.read(accountId);
+  static Future<GameState?> load(KeeperAccount account) async {
+    final raw = await repository.read(account.id);
     if (raw == null || raw.isEmpty) return null;
 
     try {
@@ -30,20 +23,19 @@ abstract final class GameProgressStore {
         throw const FormatException('Format progres bukan objek JSON.');
       }
       final game = GameState.fromJson(decoded);
-      if (accountIdOf(game.player.name) != accountId) {
+      if (game.player.name != account.name) {
         throw const FormatException('Identitas Keeper tidak cocok.');
       }
       return game;
     } catch (error) {
       debugPrint('Progres Keeper tidak valid dan diabaikan: $error');
-      await repository.delete(accountId);
+      await repository.delete(account.id);
       return null;
     }
   }
 
-  static Future<void> save(String keeperName, GameState game) =>
-      repository.write(accountIdOf(keeperName), jsonEncode(game.toJson()));
+  static Future<void> save(String accountId, GameState game) =>
+      repository.write(accountId, jsonEncode(game.toJson()));
 
-  static Future<void> remove(String keeperName) =>
-      repository.delete(accountIdOf(keeperName));
+  static Future<void> remove(String accountId) => repository.delete(accountId);
 }

@@ -61,39 +61,50 @@ Future<T?> showGameDialog<T>(
 
   shade?.value = true;
   try {
-    return await showDialog<T>(
-      context: context,
-      barrierColor: shade == null
-          ? Colors.black.withValues(alpha: 0.35)
-          : Colors.transparent,
-      builder: (_) => shade == null
-          ? BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-              child: dialog,
-            )
-          : dialog,
+    return await showGameModal<T>(
+      context,
+      // Layar sesi sudah diburamkan sendiri melalui shade
+      blurBackground: shade == null,
+      builder: (_) => dialog,
     );
   } finally {
     shade?.value = false;
   }
 }
 
-class _GameDialog<T> extends StatelessWidget {
-  const _GameDialog({
+// Menampilkan dialog di atas latar yang digelapkan dan diburamkan
+Future<T?> showGameModal<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+  bool blurBackground = true,
+}) {
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    barrierColor: blurBackground
+        ? Colors.black.withValues(alpha: 0.35)
+        : Colors.transparent,
+    builder: (context) => blurBackground
+        ? BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+            child: builder(context),
+          )
+        : builder(context),
+  );
+}
+
+// Bingkai dialog: judul di tengah dan isi yang dapat di-scroll,
+// sehingga tetap muat saat keyboard terbuka atau layar kecil
+class GameDialogCard extends StatelessWidget {
+  const GameDialogCard({
+    super.key,
     required this.title,
-    required this.message,
-    required this.details,
-    required this.note,
-    required this.leading,
-    required this.trailing,
+    required this.children,
   });
 
   final String title;
-  final String? message;
-  final List<GameDialogDetail> details;
-  final String? note;
-  final GameDialogAction<T> leading;
-  final GameDialogAction<T> trailing;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
@@ -124,46 +135,76 @@ class _GameDialog<T> extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              if (message != null) ...[
-                SizedBox(height: r.dp(8)),
-                Text(
-                  message!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: r.sp(14),
-                    height: 1.4,
-                  ),
-                ),
-              ],
-              if (details.isNotEmpty) ...[
-                SizedBox(height: r.dp(16)),
-                _buildDetails(r),
-              ],
-              if (note != null) ...[
-                SizedBox(height: r.dp(10)),
-                Text(
-                  note!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.error,
-                    fontSize: r.sp(13),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-              SizedBox(height: r.dp(22)),
-              Row(
-                children: [
-                  Expanded(child: _DialogButton<T>(action: leading)),
-                  SizedBox(width: r.dp(12)),
-                  Expanded(child: _DialogButton<T>(action: trailing)),
-                ],
-              ),
+              ...children,
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _GameDialog<T> extends StatelessWidget {
+  const _GameDialog({
+    required this.title,
+    required this.message,
+    required this.details,
+    required this.note,
+    required this.leading,
+    required this.trailing,
+  });
+
+  final String title;
+  final String? message;
+  final List<GameDialogDetail> details;
+  final String? note;
+  final GameDialogAction<T> leading;
+  final GameDialogAction<T> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Responsive.of(context);
+
+    return GameDialogCard(
+      title: title,
+      children: [
+        if (message != null) ...[
+          SizedBox(height: r.dp(8)),
+          Text(
+            message!,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: r.sp(14),
+              height: 1.4,
+            ),
+          ),
+        ],
+        if (details.isNotEmpty) ...[
+          SizedBox(height: r.dp(16)),
+          _buildDetails(r),
+        ],
+        if (note != null) ...[
+          SizedBox(height: r.dp(10)),
+          Text(
+            note!,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.error,
+              fontSize: r.sp(13),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        SizedBox(height: r.dp(22)),
+        Row(
+          children: [
+            Expanded(child: _DialogButton<T>(action: leading)),
+            SizedBox(width: r.dp(12)),
+            Expanded(child: _DialogButton<T>(action: trailing)),
+          ],
+        ),
+      ],
     );
   }
 

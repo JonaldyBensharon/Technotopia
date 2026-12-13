@@ -1,13 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import 'screens/splash_screen.dart';
+import 'firebase_options.dart';
+import 'repositories/firebase_keeper_auth_repository.dart';
+import 'services/keeper_auth_store.dart';
 import 'services/game_audio.dart';
 import 'utils/app_colors.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  KeeperAuthStore.repository = FirebaseKeeperAuthRepository();
   unawaited(GameAudio.instance.warmUp());
   runApp(const TechnotopiaApp());
 }

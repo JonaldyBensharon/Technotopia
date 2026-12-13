@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/game_models.dart';
+import '../models/keeper_account.dart';
 import '../services/game_session.dart';
 import '../services/game_state.dart';
 import '../screens/elimination_result_screen.dart';
@@ -43,18 +44,18 @@ abstract final class GameRoutes {
   }
 
   // Layar Statistik: seluruh pemain dan Keeper yang sedang masuk
-  static Route<void> statistics(String keeperName) {
+  static Route<void> statistics(KeeperAccount account) {
     return MaterialPageRoute<void>(
-      builder: (_) => StatisticsScreen(keeperName: keeperName),
+      builder: (_) => StatisticsScreen(account: account),
     );
   }
 
-  // Layar overview untuk permainan baru dengan tombol "Mulai"
-  static Route<void> newGameOverview(String keeperName) {
+  // Layar overview: permainan tersimpan, atau permainan baru bila belum ada
+  static Route<void> overview(KeeperAccount account, {GameState? savedGame}) {
     return MaterialPageRoute<void>(
-      builder: (_) => GameOverviewScreen(
-        game: GameState.initial(playerName: keeperName),
-        isResume: false,
+      builder: (_) => GameOverviewScreen.fromProgress(
+        account: account,
+        savedGame: savedGame,
       ),
     );
   }
@@ -84,15 +85,15 @@ abstract final class GameRoutes {
     GameSession session,
   ) async {
     final navigator = Navigator.of(context);
-    final keeperName = session.keeperName;
+    final account = session.account;
     try {
       await session.discard();
     } catch (error) {
       debugPrint('Progres gagal dihapus: $error');
     }
     navigator.pushAndRemoveUntil(
-      newGameOverview(keeperName),
-      (route) => route.isFirst,
+      overview(account),
+      (route) => false,
     );
   }
 }

@@ -1,17 +1,20 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../models/keeper.dart';
+import '../models/keeper_account.dart';
+import '../repositories/keeper_auth_repository.dart';
+import '../routes/game_routes.dart';
 import '../services/game_progress_store.dart';
-import '../services/game_state.dart';
-import 'game_overview_screen.dart';
+import '../services/keeper_auth_store.dart';
 import '../utils/app_colors.dart';
 import '../utils/responsive.dart';
+import '../widgets/account_dialogs.dart';
 import '../widgets/game_button.dart';
+import '../widgets/game_text_field.dart';
 
-// Layar awal menampilkan judul, panduan singkat, dan pengisian nama Keeper
+// Layar masuk dan daftar akun Keeper berbasis Email
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -20,253 +23,222 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
-  static const int _minNameLength = 2;
-  static const int _maxNameLength = 20;
-
-  final TextEditingController _nameController = TextEditingController();
-  String? _errorMessage;
-  bool _isOpening = false;
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  String? _emailError;
+  String? _passwordError;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  void _onNameChanged(String value) {
-    if (_errorMessage != null &&
-        value.trim().characters.length >= _minNameLength) {
-      setState(() => _errorMessage = null);
-    } else {
-      setState(() {});
+  void _onEmailChanged(String value) {
+    setState(() {
+      if (KeeperCredentialRules.emailError(value) == null) _emailError = null;
+      // "Kata sandi salah." tidak berlaku lagi untuk Email yang berbeda
+      _passwordError = null;
+    });
+  }
+
+  void _onPasswordChanged(String value) {
+    if (_passwordError != null &&
+        KeeperCredentialRules.passwordError(value) == null) {
+      setState(() => _passwordError = null);
     }
   }
 
-  Future<void> _startGame() async {
-    if (_isOpening) return;
-    final keeperName = _nameController.text.trim();
-
-    if (keeperName.characters.length < _minNameLength) {
-      setState(() => _errorMessage = 'Nama minimal $_minNameLength karakter.');
-      return;
-    }
-    if (KeeperType.isNpcName(keeperName)) {
-      setState(() => _errorMessage = 'Nama ini tidak dapat digunakan.');
-      return;
-    }
-
+  bool _validateInputs() {
     setState(() {
-      _errorMessage = null;
-      _isOpening = true;
+      _emailError = KeeperCredentialRules.emailError(_emailController.text);
+      _passwordError =
+          KeeperCredentialRules.passwordError(_passwordController.text);
     });
-    FocusScope.of(context).unfocus();
+    return _emailError == null && _passwordError == null;
+  }
 
-    // Progres hanya dicari berdasarkan nama yang dimasukkan sehingga
-    // Keeper lain tidak dapat membuka permainan milik nama tersebut
-    GameState? savedGame;
+  Future<void> _submit() async {
+    if (_isSubmitting || !_validateInputs()) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _isSubmitting = true);
+
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
     try {
-      savedGame = await GameProgressStore.load(keeperName);
+      final account = await _authenticate(email, password);
+      if (account != null && mounted) await _openOverview(account);
+    } on KeeperWrongPasswordException {
+      if (mounted) setState(() => _passwordError = 'Kata sandi salah.');
+    } on TimeoutException {
+      if (mounted) {
+        _showMessage('Koneksi lambat atau terputus. Periksa jaringan lalu coba lagi.');
+      }
     } catch (error, stackTrace) {
-      // Kegagalan membaca progres tidak boleh menghalangi pengguna masuk
-      debugPrint('Gagal membaca progres Keeper: $error');
+      debugPrint('Autentikasi Keeper gagal: $error');
       debugPrintStack(stackTrace: stackTrace);
+      if (mounted) _showMessage('Akun gagal diproses. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  // Percobaan masuk
+  // - Email belum terdaftar: dialog Nama Keeper, akun baru dibuat setelah dikonfirmasi
+  // - Akun ada tetapi profil belum lengkap (pendaftaran sebelumnya terputus):
+  //   dialog Nama Keeper yang sama untuk melengkapi profil
+  // Mengembalikan null bila pengguna membatalkan
+  Future<KeeperAccount?> _authenticate(String email, String password) async {
+    try {
+      return await KeeperAuthStore.signIn(email, password);
+    } on KeeperAccountNotFoundException {
+      if (!mounted) return null;
+      final keeperName = await showKeeperNameDialog(context, email: email);
+      if (keeperName == null || !mounted) return null;
+      return KeeperAuthStore.register(
+        email: email,
+        password: password,
+        keeperName: keeperName,
+      );
+    } on KeeperProfileMissingException {
+      if (!mounted) return null;
+      final keeperName = await showKeeperNameDialog(context, email: email);
+      if (keeperName == null || !mounted) {
+        // Tanpa profil, akun tidak boleh tetap berstatus masuk
+        await KeeperAuthStore.signOut();
+        return null;
+      }
+      return KeeperAuthStore.completeProfile(keeperName);
+    }
+  }
+
+  // Kegagalan membaca progres diteruskan ke _submit agar permainan tersimpan
+  // tidak tertimpa permainan baru
+  Future<void> _openOverview(KeeperAccount account) async {
+    final savedGame = await GameProgressStore.load(account);
     if (!mounted) return;
 
-    final game = savedGame ?? GameState.initial(playerName: keeperName);
-    setState(() => _isOpening = false);
-
     if (!GameProgressStore.isDeviceStorageAvailable) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'Penyimpanan perangkat tidak tersedia. Progres hanya tersimpan '
-              'selama aplikasi terbuka.',
-            ),
-          ),
-        );
+      _showMessage(
+        'Penyimpanan progres perangkat tidak tersedia. Progres hanya '
+        'tersimpan selama aplikasi terbuka.',
+      );
     }
-
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) =>
-            GameOverviewScreen(game: game, isResume: savedGame != null),
-      ),
+    Navigator.of(context).pushReplacement(
+      GameRoutes.overview(account, savedGame: savedGame),
     );
+  }
 
-    // Kolom nama dikosongkan setelah masuk
-    setState(_nameController.clear);
+  Future<void> _recoverAccount() async {
+    FocusScope.of(context).unfocus();
+    final sentTo = await showPasswordResetDialog(
+      context,
+      initialEmail: _emailController.text.trim(),
+    );
+    if (sentTo == null || !mounted) return;
+
+    _showMessage('Email pemulihan telah dikirim ke $sentTo.');
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(behavior: SnackBarBehavior.floating, content: Text(message)),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
     final r = Responsive.of(context);
-    final horizontalPadding = r.dp(16);
-    final topPadding = r.dp(32);
-    final bottomPadding = r.dp(12);
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final contentWidth = math.max(
-              0.0,
-              math.min(
-                constraints.maxWidth - (horizontalPadding * 2),
-                r.maxContentWidth,
-              ),
-            );
-            final minContentHeight = math.max(
-              0.0,
-              constraints.maxHeight - topPadding - bottomPadding,
-            );
-
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                topPadding,
-                horizontalPadding,
-                bottomPadding,
-              ),
-              child: Center(
-                child: SizedBox(
-                  width: contentWidth,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: minContentHeight),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const _AppLogo(),
-                          SizedBox(height: r.dp(15)),
-                          Text(
-                            'Permainan Simulasi\nPengelolaan Sumber Daya',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: r.sp(18),
-                              height: 1.2,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          SizedBox(height: r.dp(15)),
-                          const _GuideCard(),
-                          const Spacer(),
-                          _buildNameField(r),
-                          _buildStartAction(),
-                        ],
-                      ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: r.maxContentWidth + r.dp(32)),
+            // Tombol dan tautan menempel di bawah layar; konten dapat
+            // di-scroll bila tidak muat, misalnya saat keyboard terbuka
+            child: CustomScrollView(
+              slivers: [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      r.dp(16), r.dp(32), r.dp(16), r.dp(20),
                     ),
+                    child: _buildContent(r),
                   ),
                 ),
-              ),
-            );
-          },
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildNameField(Responsive r) {
-    final radius = BorderRadius.circular(r.dp(12));
-
+  Widget _buildContent(Responsive r) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
       children: [
+        const _AppLogo(),
+        SizedBox(height: r.dp(15)),
         Text(
-          'Nama Keeper',
+          'Permainan Simulasi\nPengelolaan Sumber Daya',
+          textAlign: TextAlign.center,
           style: TextStyle(
             color: AppColors.textPrimary,
-            fontSize: r.sp(16),
-            fontWeight: FontWeight.w700,
+            fontSize: r.sp(18),
+            height: 1.2,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        SizedBox(height: r.dp(8)),
-        TextField(
-          controller: _nameController,
-          onChanged: _onNameChanged,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _startGame(),
-          maxLength: _maxNameLength,
-          maxLengthEnforcement: MaxLengthEnforcement.enforced,
-          cursorColor: AppColors.primary,
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: r.sp(16),
-            fontWeight: FontWeight.w500,
-          ),
-          decoration: InputDecoration(
-            hintText: 'Masukkan nama Keeper',
-            hintStyle: TextStyle(color: AppColors.textHint, fontSize: r.sp(15)),
-            prefixIcon: Icon(
-              Icons.person_outline,
-              size: r.dp(24),
-              color: AppColors.textSecondary,
-            ),
-            filled: true,
-            fillColor: AppColors.inputFill,
-            contentPadding: EdgeInsets.symmetric(
-              horizontal: r.dp(16),
-              vertical: r.dp(16),
-            ),
-            counterText: '',
-            border: OutlineInputBorder(
-              borderRadius: radius,
-              borderSide: const BorderSide(color: AppColors.border),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: radius,
-              borderSide: const BorderSide(color: AppColors.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: radius,
-              borderSide: const BorderSide(color: AppColors.primary, width: 2),
-            ),
-          ),
+        SizedBox(height: r.dp(15)),
+        const _GuideCard(),
+        SizedBox(height: r.dp(15)),
+        GameTextField(
+          title: 'Email',
+          hint: 'Masukkan email',
+          icon: Icons.mail_outline,
+          controller: _emailController,
+          errorText: _emailError,
+          maxLength: KeeperCredentialRules.maxEmailLength,
+          enabled: !_isSubmitting,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+          onChanged: _onEmailChanged,
+        ),
+        SizedBox(height: r.dp(12)),
+        GameTextField(
+          title: 'Kata Sandi',
+          hint: 'Masukkan kata sandi',
+          icon: Icons.lock_outline,
+          controller: _passwordController,
+          errorText: _passwordError,
+          maxLength: KeeperCredentialRules.maxLength,
+          showCounter: true,
+          isPassword: true,
+          enabled: !_isSubmitting,
+          onChanged: _onPasswordChanged,
+          onSubmitted: (_) => _submit(),
+        ),
+        SizedBox(height: r.dp(16)),
+        const Spacer(),
+        GameButton(
+          onPressed: _submit,
+          isLoading: _isSubmitting,
+          child: const Text('Masuk/Daftar'),
         ),
         SizedBox(height: r.dp(6)),
-        SizedBox(
-          height: r.dp(20),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _errorMessage ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.error,
-                    fontSize: r.sp(13),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                '${_nameController.text.characters.length}/$_maxNameLength',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: r.sp(13),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStartAction() {
-    return GameActionBar(
-      buttons: [
-        GameButton(
-          onPressed: _startGame,
-          isLoading: _isOpening,
-          child: const Text('Masuk'),
+        TextButton(
+          onPressed: _isSubmitting ? null : _recoverAccount,
+          child: const Text('Lupa kata sandi akun?'),
         ),
       ],
     );
@@ -279,7 +251,6 @@ class _AppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = Responsive.of(context);
-
     return Center(
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: r.dp(32), vertical: r.dp(14)),
@@ -287,15 +258,12 @@ class _AppLogo extends StatelessWidget {
           color: AppColors.primary,
           borderRadius: BorderRadius.circular(r.dp(20)),
         ),
-        child: Text(
-          'Technotopia',
-          style: TextStyle(
-            color: AppColors.onPrimary,
-            fontSize: r.sp(30),
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.4,
-          ),
-        ),
+        child: Text('Technotopia', style: TextStyle(
+          color: AppColors.onPrimary,
+          fontSize: r.sp(30),
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.4,
+        )),
       ),
     );
   }
@@ -306,14 +274,9 @@ class _GuideCard extends StatelessWidget {
 
   static const List<({String title, String description})> _items = [
     (
-      title: 'Keeper',
-      description: 'Organisasi pengelola dan pelindung Secret. Anda akan berperan sebagai Keeper.',
+      title: 'Secret', 
+      description: 'Informasi rahasia milik perusahaan.',
     ),
-    (
-      title: 'Perusahaan',
-      description: 'Perusahaan teknologi yang menghasilkan Koin dan memiliki Secret yang perlu dilindungi.',
-    ),
-    (title: 'Secret', description: 'Informasi rahasia milik perusahaan.'),
     (
       title: 'Koin',
       description: 'Sumber daya untuk membayar layanan operasional, dan meningkatkan infrastruktur.',
@@ -327,79 +290,30 @@ class _GuideCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = Responsive.of(context);
-
     return Container(
-      padding: EdgeInsets.fromLTRB(r.dp(20), r.dp(10), r.dp(20), r.dp(18)),
+      padding: EdgeInsets.fromLTRB(r.dp(16), r.dp(10), r.dp(16), r.dp(16)),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        border: Border.all(color: AppColors.border, width: 1.2),
+        border: Border.all(color: AppColors.outline, width: 1.2),
         borderRadius: BorderRadius.circular(r.dp(16)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Text(
-              'Glosarium',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: r.sp(18),
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          SizedBox(height: r.dp(10)),
-          const Divider(height: 1, thickness: 1, color: AppColors.border),
+          Center(child: Text('Glosarium', style: TextStyle(
+            color: AppColors.textPrimary, fontSize: r.sp(18), fontWeight: FontWeight.w700,
+          ))),
           SizedBox(height: r.dp(12)),
-          for (var i = 0; i < _items.length; i++)
-            _GuideItem(
-              title: _items[i].title,
-              description: _items[i].description,
-              last: i == _items.length - 1,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GuideItem extends StatelessWidget {
-  const _GuideItem({
-    required this.title,
-    required this.description,
-    this.last = false,
-  });
-
-  final String title;
-  final String description;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = Responsive.of(context);
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: last ? 0 : r.dp(10)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: r.sp(15),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          SizedBox(height: r.dp(2)),
-          Text(
-            description,
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: r.sp(13),
-              height: 1.35,
-            ),
-          ),
+          for (var i = 0; i < _items.length; i++) ...[
+            Text(_items[i].title, style: TextStyle(
+              color: AppColors.textPrimary, fontSize: r.sp(15), fontWeight: FontWeight.w700,
+            )),
+            SizedBox(height: r.dp(2)),
+            Text(_items[i].description, style: TextStyle(
+              color: AppColors.textSecondary, fontSize: r.sp(13), height: 1.3,
+            )),
+            if (i != _items.length - 1) SizedBox(height: r.dp(10)),
+          ],
         ],
       ),
     );

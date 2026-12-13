@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../models/keeper.dart';
 import '../models/game_models.dart';
+import '../models/keeper_account.dart';
 import '../services/game_config.dart';
 import '../services/game_session.dart';
 import '../services/game_state.dart';
 import '../services/game_history_store.dart';
+import '../services/keeper_auth_store.dart';
+import 'welcome_screen.dart';
 import '../utils/formatters.dart';
 import '../utils/responsive.dart';
 import '../widgets/game_button.dart';
@@ -20,10 +23,24 @@ import '../routes/game_routes.dart';
 class GameOverviewScreen extends StatefulWidget {
   const GameOverviewScreen({
     super.key,
+    required this.account,
     required this.game,
     required this.isResume,
   });
 
+  // Permainan tersimpan milik akun, atau permainan baru bila belum ada
+  GameOverviewScreen.fromProgress({
+    Key? key,
+    required KeeperAccount account,
+    GameState? savedGame,
+  }) : this(
+          key: key,
+          account: account,
+          game: savedGame ?? GameState.initial(playerName: account.name),
+          isResume: savedGame != null,
+        );
+
+  final KeeperAccount account;
   final GameState game;
   final bool isResume;
 
@@ -38,6 +55,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
   late GameState _game;
   late bool _isResume;
   bool _isProcessing = false;
+  bool _isLoggingOut = false;
 
   Keeper get _player => _game.player;
   // Mode pengamat pada sesi persiapan menampilkan saingan setelah keputusan NPC
@@ -76,11 +94,11 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
 
     if (restart) {
       // Permainan lama yang sudah berakhir tetap dicatat sebelum diganti
-      await GameHistoryStore.record(_game);
+      await GameHistoryStore.record(widget.account.id, _game);
       if (!mounted) return;
       _game = GameState.initial(playerName: _player.name);
     }
-    final session = GameSession(_game);
+    final session = GameSession(_game, widget.account);
     _watchSession(session);
     _game.startGame();
 
@@ -104,7 +122,46 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
   }
 
   void _openStatistics() {
-    Navigator.of(context).push(GameRoutes.statistics(_player.name));
+    Navigator.of(context).push(GameRoutes.statistics(widget.account));
+  }
+
+  Future<void> _confirmLogout() async {
+    if (_isProcessing || _isLoggingOut) return;
+    final confirmed = await showGameDialog<bool>(
+      context,
+      title: 'Keluar',
+      message: 'Apakah Anda yakin ingin keluar dari akun Keeper ini?',
+      leading: const GameDialogAction(
+        child: Text('Batal'),
+        tone: GameButtonTone.danger,
+        value: false,
+      ),
+      trailing: const GameDialogAction(
+        child: Text('Keluar'),
+        tone: GameButtonTone.primary,
+        value: true,
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isLoggingOut = true);
+    try {
+      await KeeperAuthStore.signOut();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
+        (route) => false,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Gagal keluar dari akun Keeper: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        setState(() => _isLoggingOut = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Akun gagal dikeluarkan. Coba lagi.')),
+        );
+      }
+    }
   }
 
   Future<void> _restartGame() async {
@@ -139,46 +196,52 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
     final bottomPadding = r.dp(12);
     final columnGap = r.dp(20);
 
-    return Scaffold(
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _confirmLogout();
+      },
+      child: Scaffold(
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // Layar lebar memakai dua kolom agar seluruh informasi tetap muat tanpa scroll.
-            final twoColumns =
-                constraints.maxWidth > constraints.maxHeight &&
-                constraints.maxWidth >= r.dp(_twoColumnMinWidth);
-            final maxWidth = twoColumns
-                ? r.maxContentWidth * 2 + columnGap
-                : r.maxContentWidth;
-            final contentWidth = math.max(
-              0.0,
-              math.min(constraints.maxWidth - horizontalPadding * 2, maxWidth),
-            );
-            final minHeight = math.max(
-              0.0,
-              constraints.maxHeight - topPadding - bottomPadding,
-            );
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Layar lebar memakai dua kolom agar seluruh informasi tetap muat tanpa scroll
+              final twoColumns =
+                  constraints.maxWidth > constraints.maxHeight &&
+                  constraints.maxWidth >= r.dp(_twoColumnMinWidth);
+              final maxWidth = twoColumns
+                  ? r.maxContentWidth * 2 + columnGap
+                  : r.maxContentWidth;
+              final contentWidth = math.max(
+                0.0,
+                math.min(constraints.maxWidth - horizontalPadding * 2, maxWidth),
+              );
+              final minHeight = math.max(
+                0.0,
+                constraints.maxHeight - topPadding - bottomPadding,
+              );
 
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                topPadding,
-                horizontalPadding,
-                bottomPadding,
-              ),
-              child: Center(
-                child: SizedBox(
-                  width: contentWidth,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: minHeight),
-                    child: twoColumns
-                        ? _buildTwoColumnBody(r, columnGap)
-                        : _buildSingleColumnBody(r),
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  topPadding,
+                  horizontalPadding,
+                  bottomPadding,
+                ),
+                child: Center(
+                  child: SizedBox(
+                    width: contentWidth,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: minHeight),
+                      child: twoColumns
+                          ? _buildTwoColumnBody(r, columnGap)
+                          : _buildSingleColumnBody(r),
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -241,10 +304,10 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
 
   Widget _buildHeader() {
     return GameHeader(
-      onBack: _isProcessing ? null : () => Navigator.of(context).pop(),
+      onBack: (_isProcessing || _isLoggingOut) ? null : _confirmLogout,
       backTooltip: 'Kembali',
       action: GameHeaderAction.statistics(
-        onPressed: _isProcessing ? null : _openStatistics,
+        onPressed: (_isProcessing || _isLoggingOut) ? null : _openStatistics,
       ),
     );
   }

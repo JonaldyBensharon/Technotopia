@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/game_record.dart';
+import '../models/keeper_account.dart';
 import '../services/game_audio.dart';
 import '../services/game_history_store.dart';
 import '../services/game_statistics.dart';
@@ -18,9 +19,9 @@ typedef _StatisticsData = ({GameStatistics all, GameStatistics mine});
 // Statistik seluruh permainan yang telah selesai
 // Filter pertama menampilkan seluruh pemain, filter kedua hanya permainan Keeper yang sedang masuk
 class StatisticsScreen extends StatefulWidget {
-  const StatisticsScreen({super.key, required this.keeperName});
+  const StatisticsScreen({super.key, required this.account});
 
-  final String keeperName;
+  final KeeperAccount account;
 
   @override
   State<StatisticsScreen> createState() => _StatisticsScreenState();
@@ -41,7 +42,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     try {
       final results = await Future.wait([
         GameHistoryStore.loadAll(),
-        GameHistoryStore.loadForKeeper(widget.keeperName),
+        GameHistoryStore.loadForAccount(widget.account.id),
       ]);
       return (
         all: GameStatistics.fromRecords(results[0]),
@@ -81,7 +82,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   SizedBox(height: r.dp(8)),
                   _FilterToggle(
                     leftLabel: 'Seluruh Pemain',
-                    rightLabel: widget.keeperName,
+                    rightLabel: widget.account.name,
                     leftSelected: _showAllPlayers,
                     onChanged: (left) => setState(() => _showAllPlayers = left),
                   ),

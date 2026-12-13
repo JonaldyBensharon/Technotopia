@@ -73,7 +73,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
     await _recording;
     if (mounted && !_isLeaving) {
       await Navigator.of(context).push(
-        GameRoutes.statistics(_session.keeperName),
+        GameRoutes.statistics(_session.account),
       );
     }
     _isOpeningStatistics = false;

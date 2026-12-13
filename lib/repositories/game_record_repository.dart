@@ -18,8 +18,7 @@ abstract interface class GameRecordRepository {
   Future<List<GameRecord>> fetchAll();
 
   // Catatan milik satu akun Keeper
-  // Akun dikenali dari nama Keeper (lihat GameProgressStore.accountIdOf)
-  Future<List<GameRecord>> fetchForKeeper(String keeperName);
+  Future<List<GameRecord>> fetchForAccount(String accountId);
 }
 
 // Penyimpanan lokal pada perangkat
@@ -49,11 +48,11 @@ class LocalGameRecordRepository implements GameRecordRepository {
   Future<List<GameRecord>> fetchAll() => _serialized(_readAll);
 
   @override
-  Future<List<GameRecord>> fetchForKeeper(String keeperName) async {
+  Future<List<GameRecord>> fetchForAccount(String accountId) async {
     final records = await fetchAll();
     return [
       for (final record in records)
-        if (record.belongsTo(keeperName)) record,
+        if (record.belongsTo(accountId)) record,
     ];
   }
 

@@ -21,8 +21,6 @@ class SessionCountdown {
 
   bool get isRunning => _ticker != null;
 
-  bool get isFinished => _isFinished;
-
   Duration get remaining {
     final left = _remainingAtStart - _stopwatch.elapsed;
     return left < Duration.zero ? Duration.zero : left;

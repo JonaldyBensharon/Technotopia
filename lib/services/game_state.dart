@@ -16,9 +16,6 @@ class GameState {
     this.sessionPhase = SessionPhase.preparation,
     this.remainingTimerMilliseconds,
     this.report,
-    this.playerCoinsStart = GameConfig.initialKeeperCoins,
-    this.playerReputationStart = GameConfig.initialReputation,
-    this.playerManagedStart = 0,
     this.pendingSelectionCount,
     this.gameStartedAt,
     this.gameEndedAt,
@@ -68,9 +65,6 @@ class GameState {
   int? remainingTimerMilliseconds;
 
   GameRoundReport? report;
-  int playerCoinsStart;
-  int playerReputationStart;
-  int playerManagedStart;
   int? pendingSelectionCount;
 
   // Statistik kumulatif permainan
@@ -154,11 +148,6 @@ class GameState {
       report: json['report'] is Map<String, dynamic>
           ? GameRoundReport.fromJson(json['report'] as Map<String, dynamic>)
           : null,
-      playerCoinsStart:
-          json['playerCoinsStart'] as int? ??
-          (keepers.firstWhere((k) => k.type == KeeperType.player).coins),
-      playerReputationStart: json['playerReputationStart'] as int? ?? 0,
-      playerManagedStart: json['playerManagedStart'] as int? ?? 0,
       pendingSelectionCount: json['pendingSelectionCount'] as int?,
       gameStartedAt: DateTime.tryParse(json['gameStartedAt'] as String? ?? ''),
       gameEndedAt: DateTime.tryParse(json['gameEndedAt'] as String? ?? ''),
@@ -208,9 +197,6 @@ class GameState {
     'round': round,
     'sessionPhase': sessionPhase.name,
     'remainingTimerMilliseconds': remainingTimerMilliseconds,
-    'playerCoinsStart': playerCoinsStart,
-    'playerReputationStart': playerReputationStart,
-    'playerManagedStart': playerManagedStart,
     'pendingSelectionCount': pendingSelectionCount,
     'gameStartedAt': gameStartedAt?.toUtc().toIso8601String(),
     'gameEndedAt': gameEndedAt?.toUtc().toIso8601String(),
@@ -515,9 +501,10 @@ class GameState {
     final managedAtStart = {
       for (final keeper in keepers) keeper: keeper.managedSecrets,
     };
-    final beforeCoins = playerCoinsStart;
-    final beforeRep = playerReputationStart;
+    final beforeCoins = player.coins;
+    final beforeRep = player.reputation;
     final beforeManaged = playerContractsAtStart.length;
+    final revenueBeforeRound = player.roundRevenue;
 
     // Pendapatan perusahaan masuk terlebih dahulu, lalu kontrak dibayar.
     final cityProduction = companies.fold<int>(0, (sum, c) => sum + c.income);
@@ -614,7 +601,7 @@ class GameState {
       playerCoinsStart: beforeCoins,
       playerReputationStart: beforeRep,
       playerManagedStart: beforeManaged,
-      playerRevenue: player.roundRevenue,
+      playerRevenue: player.roundRevenue - revenueBeforeRound,
       playerExpenses: player.roundExpenses,
       playerOperationalCost: playerOperationalCost,
       playerCompensation: player.roundCompensation,
@@ -662,9 +649,6 @@ class GameState {
         ..roundExpenses = 0
         ..roundCompensation = 0;
     }
-    playerCoinsStart = player.coins;
-    playerReputationStart = player.reputation;
-    playerManagedStart = 0;
     pendingPlayerOffers.clear();
     pendingSelectionCount = null;
     report = null;
@@ -802,6 +786,18 @@ class GameState {
     max(0, player.capacity - player.managedSecrets),
   ).toInt();
 
+  // Jumlah Secret pemain yang masih dikelola pada sesi saat ini
+  // Sesi hasil: Secret putaran ini yang tidak bocor dan perusahaannya masih
+  // menawarkan kontrak kembali, tanpa tawaran yang dipilih pemain
+  // Sesi lain: kontrak yang sedang berjalan
+  int get currentManagedSecrets {
+    if (sessionPhase != SessionPhase.result) return player.managedSecrets;
+    final offeredIds = {for (final o in pendingPlayerOffers) o.company.id};
+    return (report?.playerCompanyIdsAtStart ?? const <int>[])
+        .where(offeredIds.contains)
+        .length;
+  }
+
   int withdrawnCountFor(int acceptedCount) {
     if (report == null) return 0;
     final oldIds = report!.playerCompanyIdsAtStart.toSet();
@@ -854,9 +850,6 @@ class GameState {
         ..roundExpenses = 0
         ..roundCompensation = 0;
     }
-    playerCoinsStart = player.coins;
-    playerReputationStart = player.reputation;
-    playerManagedStart = player.managedSecrets;
     report = null;
     pendingSelectionCount = null;
     sessionPhase = SessionPhase.preparation;

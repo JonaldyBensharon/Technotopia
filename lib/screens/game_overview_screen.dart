@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/keeper.dart';
+import '../models/game_models.dart';
 import '../services/game_config.dart';
 import '../services/game_session.dart';
 import '../services/game_state.dart';
@@ -39,12 +40,34 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
   bool _isProcessing = false;
 
   Keeper get _player => _game.player;
+  // Mode pengamat pada sesi persiapan menampilkan saingan setelah keputusan NPC
+  List<Keeper> get _rivals =>
+      !_player.isActive && _game.sessionPhase == SessionPhase.preparation
+          ? _game.previewRivals()
+          : _game.rivals;
+  GameSession? _session;
 
   @override
   void initState() {
     super.initState();
     _game = widget.game;
     _isResume = widget.isResume;
+  }
+
+  @override
+  void dispose() {
+    _session?.removeListener(_refresh);
+    super.dispose();
+  }
+
+  // Sesi terakhir yang dibuka dipantau agar data overview selalu aktual
+  void _watchSession(GameSession session) {
+    _session?.removeListener(_refresh);
+    _session = session..addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _openPreparation({required bool restart}) async {
@@ -58,6 +81,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
       _game = GameState.initial(playerName: _player.name);
     }
     final session = GameSession(_game);
+    _watchSession(session);
     _game.startGame();
 
     try {
@@ -247,7 +271,7 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
   }
 
   Widget _buildRivalPanels(Responsive r) {
-    final rivals = _game.rivals;
+    final rivals = _rivals;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -278,11 +302,16 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
           value: AppFormatters.number(_player.coins),
         ),
         GameInfoRow(label: 'Reputasi', value: '${_player.reputation}'),
-        GameInfoRow(label: 'Jumlah Secret', value: '${_player.managedSecrets}'),
+        GameInfoRow(
+          label: 'Jumlah Secret',
+          value: '${_game.currentManagedSecrets}',
+        ),
         GameInfoRow(label: 'Kapasitas Secret', value: '${_player.capacity}'),
         GameInfoRow(
           label: 'Biaya Operasional',
-          value: AppFormatters.number(_player.operationalCost),
+          value: AppFormatters.number(
+            GameConfig.operationalCost(_game.currentManagedSecrets),
+          ),
         ),
         GameInfoRow(
           label: 'Risiko Kebocoran',

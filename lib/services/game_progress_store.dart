@@ -2,33 +2,26 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:shared_preferences/shared_preferences.dart';
-
+import '../repositories/game_progress_repository.dart';
 import 'game_state.dart';
 
-// Penyimpanan lokal yang dipisahkan berdasarkan nama Keeper
-class GameProgressStore {
-  GameProgressStore._();
+// Pintu akses tunggal ke progres permainan, dipisahkan berdasarkan nama Keeper
+//
+// Integrasi backend: ganti repository dengan implementasi yang memanggil server
+// pada main()
+abstract final class GameProgressStore {
+  static GameProgressRepository repository = LocalGameProgressRepository();
 
-  static const String _keyPrefix = 'technotopia.progress.';
-
-  static final Map<String, String> _memoryCache = {};
-  static SharedPreferences? _preferences;
-  static bool _deviceStorageAvailable = true;
-
-  // Bernilai false bila penyimpanan perangkat (plugin) gagal digunakan
-  static bool get isDeviceStorageAvailable => _deviceStorageAvailable;
+  // Bernilai false bila progres hanya bertahan selama aplikasi terbuka
+  static bool get isDeviceStorageAvailable => repository.isPersistent;
 
   // Identitas akun sederhana: nama Keeper tanpa spasi tepi, tidak peka huruf besar
   static String accountIdOf(String keeperName) =>
       keeperName.trim().toLowerCase();
 
-  static String _keyFor(String keeperName) =>
-      '$_keyPrefix${accountIdOf(keeperName)}';
-
   static Future<GameState?> load(String keeperName) async {
-    final key = _keyFor(keeperName);
-    final raw = await _readRaw(key);
+    final accountId = accountIdOf(keeperName);
+    final raw = await repository.read(accountId);
     if (raw == null || raw.isEmpty) return null;
 
     try {
@@ -37,84 +30,20 @@ class GameProgressStore {
         throw const FormatException('Format progres bukan objek JSON.');
       }
       final game = GameState.fromJson(decoded);
-      if (accountIdOf(game.player.name) != accountIdOf(keeperName)) {
+      if (accountIdOf(game.player.name) != accountId) {
         throw const FormatException('Identitas Keeper tidak cocok.');
       }
       return game;
     } catch (error) {
       debugPrint('Progres Keeper tidak valid dan diabaikan: $error');
-      await _removeRaw(key);
+      await repository.delete(accountId);
       return null;
     }
   }
 
-  static Future<void> save(String keeperName, GameState game) async {
-    final key = _keyFor(keeperName);
-    final raw = jsonEncode(game.toJson());
-    _memoryCache[key] = raw;
-
-    final preferences = await _deviceStorage();
-    if (preferences == null) return;
-    try {
-      final saved = await preferences.setString(key, raw);
-      if (!saved) debugPrint('Progres Keeper tidak tersimpan pada perangkat.');
-    } catch (error, stackTrace) {
-      _markDeviceStorageUnavailable(error, stackTrace);
-    }
-  }
+  static Future<void> save(String keeperName, GameState game) =>
+      repository.write(accountIdOf(keeperName), jsonEncode(game.toJson()));
 
   static Future<void> remove(String keeperName) =>
-      _removeRaw(_keyFor(keeperName));
-
-  static Future<SharedPreferences?> _deviceStorage() async {
-    if (!_deviceStorageAvailable) return null;
-    final cached = _preferences;
-    if (cached != null) return cached;
-
-    try {
-      return _preferences = await SharedPreferences.getInstance();
-    } catch (error, stackTrace) {
-      // Contoh: MissingPluginException bila plugin belum ikut ter-build
-      _markDeviceStorageUnavailable(error, stackTrace);
-      return null;
-    }
-  }
-
-  static void _markDeviceStorageUnavailable(
-    Object error,
-    StackTrace stackTrace,
-  ) {
-    _deviceStorageAvailable = false;
-    debugPrint('Penyimpanan perangkat tidak dapat digunakan: $error');
-    debugPrintStack(stackTrace: stackTrace);
-  }
-
-  static Future<String?> _readRaw(String key) async {
-    final cached = _memoryCache[key];
-    if (cached != null) return cached;
-
-    final preferences = await _deviceStorage();
-    if (preferences == null) return null;
-    try {
-      final raw = preferences.getString(key);
-      if (raw != null) _memoryCache[key] = raw;
-      return raw;
-    } catch (error) {
-      // Nilai bertipe lain pada kunci progres dianggap rusak
-      debugPrint('Data progres tidak dapat dibaca: $error');
-      await _removeRaw(key);
-      return null;
-    }
-  }
-
-  static Future<void> _removeRaw(String key) async {
-    _memoryCache.remove(key);
-    final preferences = await _deviceStorage();
-    if (preferences == null) return;
-    try {
-      await preferences.remove(key);
-    } catch (error, stackTrace) {
-      _markDeviceStorageUnavailable(error, stackTrace);
-    }
-  }
+      repository.delete(accountIdOf(keeperName));
 }

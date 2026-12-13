@@ -5,7 +5,7 @@ import 'game_progress_store.dart';
 import 'game_state.dart';
 
 // Satu sesi permainan milik satu Keeper
-class GameSession {
+class GameSession extends ChangeNotifier {
   GameSession(this.game);
 
   final GameState game;
@@ -18,7 +18,10 @@ class GameSession {
 
   String get keeperName => game.player.name;
 
-  Future<void> save() => GameProgressStore.save(keeperName, game);
+  Future<void> save() {
+    notifyListeners();
+    return GameProgressStore.save(keeperName, game);
+  }
 
   // Mencatat hasil permainan yang telah berakhir ke riwayat statistik
   // permainan yang belum berakhir diabaikan

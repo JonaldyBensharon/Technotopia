@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../services/app_settings.dart';
 import '../utils/app_colors.dart';
 import 'welcome_screen.dart';
 
@@ -25,10 +24,7 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _openWelcomeScreen() async {
-    await Future.wait<void>([
-      Future<void>.delayed(SplashScreen.displayDuration),
-      AppSettings.instance.load(),
-    ]);
+    await Future<void>.delayed(SplashScreen.displayDuration);
 
     if (!mounted) return;
 

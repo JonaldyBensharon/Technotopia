@@ -40,13 +40,16 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   // null bila data gagal dimuat
   Future<_StatisticsData?> _load() async {
     try {
-      final results = await Future.wait([
-        GameHistoryStore.loadAll(),
-        GameHistoryStore.loadForAccount(widget.account.id),
-      ]);
+      // Ambil koleksi riwayat satu kali. Filter akun dilakukan pada data
+      // GameRecord yang sama agar tidak menambah pembacaan Firestore kedua.
+      final records = await GameHistoryStore.loadAll();
+      final ownRecords = records
+          .where((record) => record.belongsTo(widget.account.id))
+          .toList(growable: false);
+
       return (
-        all: GameStatistics.fromRecords(results[0]),
-        mine: GameStatistics.fromRecords(results[1]),
+        all: GameStatistics.fromRecords(records),
+        mine: GameStatistics.fromRecords(ownRecords),
       );
     } catch (error, stackTrace) {
       debugPrint('Gagal memuat riwayat permainan: $error');

@@ -7,11 +7,9 @@ import '../repositories/game_progress_repository.dart';
 import 'game_state.dart';
 
 // Sumber akses ke progres permainan, dipisahkan berdasarkan ID akun Keeper
+// Repository diinisialisasi dari main()
 abstract final class GameProgressStore {
-  static GameProgressRepository repository = LocalGameProgressRepository();
-
-  // Bernilai false bila progres hanya bertahan selama aplikasi terbuka
-  static bool get isDeviceStorageAvailable => repository.isPersistent;
+  static late GameProgressRepository repository;
 
   static Future<GameState?> load(KeeperAccount account) async {
     final raw = await repository.read(account.id);

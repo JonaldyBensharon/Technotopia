@@ -121,12 +121,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final savedGame = await GameProgressStore.load(account);
     if (!mounted) return;
 
-    if (!GameProgressStore.isDeviceStorageAvailable) {
-      _showMessage(
-        'Penyimpanan progres perangkat tidak tersedia. Progres hanya '
-        'tersimpan selama aplikasi terbuka.',
-      );
-    }
     Navigator.of(context).pushReplacement(
       GameRoutes.overview(account, savedGame: savedGame),
     );

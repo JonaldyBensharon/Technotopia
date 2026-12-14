@@ -92,31 +92,36 @@ class _GameOverviewScreenState extends State<GameOverviewScreen> {
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
 
-    if (restart) {
-      // Permainan lama yang sudah berakhir tetap dicatat sebelum diganti
-      await GameHistoryStore.record(widget.account.id, _game);
-      if (!mounted) return;
-      _game = GameState.initial(playerName: _player.name);
-    }
-    final session = GameSession(_game, widget.account);
-    _watchSession(session);
-    _game.startGame();
-
     try {
-      // Permainan dianggap dimulai sejak progres pertama disimpan
+      if (restart) {
+        // Pastikan hasil permainan lama tersimpan sebelum mengganti state
+        await GameHistoryStore.record(widget.account.id, _game);
+        if (!mounted) return;
+        _game = GameState.initial(playerName: _player.name);
+      }
+
+      final session = GameSession(_game, widget.account);
+      _watchSession(session);
+      _game.startGame();
+
+      // Permainan dianggap dimulai setelah progres pertamanya tersimpan
       await session.save();
       if (!mounted) return;
       setState(() => _isResume = true);
       await Navigator.of(context).push(GameRoutes.session(session));
-    } catch (error) {
+    } catch (error, stackTrace) {
       debugPrint('Gagal membuka sesi persiapan: $error');
+      debugPrintStack(stackTrace: stackTrace);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Progres permainan gagal disimpan.')),
+          const SnackBar(
+            content: Text(
+              'Progres atau hasil permainan gagal disimpan. Periksa koneksi lalu coba lagi.',
+            ),
+          ),
         );
       }
     } finally {
-      // Data ditampilkan kembali tepat seperti saat sesi ditinggalkan
       if (mounted) setState(() => _isProcessing = false);
     }
   }

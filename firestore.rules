@@ -2,12 +2,100 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read: if request.auth != null
-                  && request.auth.uid == userId;
+    function isSignedIn() {
+      return request.auth != null;
+    }
 
-      allow create: if request.auth != null
-                    && request.auth.uid == userId
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidGameRecord(recordId) {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+               'id',
+               'accountId',
+               'keeperName',
+               'endedAt',
+               'category',
+               'cityFinalCoins',
+               'cityTotalCoinsCollected',
+               'cityTotalKeeperPayments',
+               'cityAverageKeeperPayment',
+               'cityActiveCompanies',
+               'cityActiveKeepers',
+               'playerFinalCoins',
+               'playerCoinsPerRound',
+               'playerManagementPrice',
+               'playerSecretsAcquired',
+               'playerFinalReputation',
+               'playerSecretsLeaked',
+               'durationSeconds'
+             ])
+             && data.keys().hasOnly([
+               'id',
+               'accountId',
+               'keeperName',
+               'endedAt',
+               'category',
+               'cityFinalCoins',
+               'cityTotalCoinsCollected',
+               'cityTotalKeeperPayments',
+               'cityAverageKeeperPayment',
+               'cityActiveCompanies',
+               'cityActiveKeepers',
+               'playerFinalCoins',
+               'playerCoinsPerRound',
+               'playerManagementPrice',
+               'playerSecretsAcquired',
+               'playerFinalReputation',
+               'playerSecretsLeaked',
+               'durationSeconds'
+             ])
+             && data.id is string
+             && data.id == recordId
+             && data.accountId is string
+             && data.accountId == request.auth.uid
+             && data.keeperName is string
+             && data.keeperName.size() >= 3
+             && data.keeperName.size() <= 20
+             && !data.keeperName.matches('(?i)^(altos|prion)$')
+             && data.endedAt is timestamp
+             && data.category in [
+               'maxRoundsReached',
+               'oneKeeperLeft',
+               'noCompanyLeft',
+               'other'
+             ]
+             && data.cityFinalCoins is int && data.cityFinalCoins >= 0
+             && data.cityTotalCoinsCollected is int
+             && data.cityTotalCoinsCollected >= 0
+             && data.cityTotalKeeperPayments is int
+             && data.cityTotalKeeperPayments >= 0
+             && data.cityAverageKeeperPayment is int
+             && data.cityAverageKeeperPayment >= 0
+             && data.cityActiveCompanies is int
+             && data.cityActiveCompanies >= 0
+             && data.cityActiveCompanies <= 8
+             && data.cityActiveKeepers is int
+             && data.cityActiveKeepers >= 0
+             && data.cityActiveKeepers <= 3
+             && data.playerFinalCoins is int && data.playerFinalCoins >= 0
+             && data.playerCoinsPerRound is int && data.playerCoinsPerRound >= 0
+             && data.playerManagementPrice is int
+             && data.playerManagementPrice >= 0
+             && data.playerSecretsAcquired is int
+             && data.playerSecretsAcquired >= 0
+             && data.playerFinalReputation is int
+             && data.playerSecretsLeaked is int
+             && data.playerSecretsLeaked >= 0
+             && data.durationSeconds is int && data.durationSeconds >= 0;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
                     && request.resource.data.keys()
                         .hasOnly(['email', 'keeperName', 'createdAt'])
                     && request.resource.data.email is string
@@ -18,8 +106,7 @@ service cloud.firestore {
                     && request.resource.data.keeperName.size() <= 20
                     && !request.resource.data.keeperName.matches('(?i)^(altos|prion)$');
 
-      allow update: if request.auth != null
-                    && request.auth.uid == userId
+      allow update: if isOwner(userId)
                     && request.resource.data.diff(resource.data)
                         .affectedKeys().hasOnly(['keeperName'])
                     && request.resource.data.keeperName is string
@@ -27,8 +114,36 @@ service cloud.firestore {
                     && request.resource.data.keeperName.size() <= 20
                     && !request.resource.data.keeperName.matches('(?i)^(altos|prion)$');
 
-      // Penghapusan profil tidak disediakan dari aplikasi.
+      // Penghapusan profil tidak disediakan dari aplikasi
       allow delete: if false;
+
+      // Satu dokumen progres aktif untuk setiap akun
+      match /game_progress/{progressId} {
+        function isValidProgress() {
+          return request.resource.data.keys().hasAll(['stateJson', 'updatedAt'])
+                 && request.resource.data.keys().hasOnly(['stateJson', 'updatedAt'])
+                 && request.resource.data.stateJson is string
+                 && request.resource.data.stateJson.size() > 0
+                 && request.resource.data.updatedAt is timestamp;
+        }
+
+        allow read, delete: if isOwner(userId)
+                            && progressId == 'current';
+
+        allow create, update: if isOwner(userId)
+                              && progressId == 'current'
+                              && isValidProgress();
+      }
     }
+
+    // Hasil permainan selesai dapat dibaca semua pengguna terautentikasi
+    // untuk menyusun Statistik Seluruh Pemain
+    // Setiap akun hanya boleh membuat catatan miliknya sendiri
+    match /game_records/{recordId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidGameRecord(recordId);
+      allow update, delete: if false;
+    }
+
   }
 }

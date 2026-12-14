@@ -30,6 +30,7 @@ class _GameOverScreenState extends State<GameOverScreen> {
 
   // Pencatatan hasil permainan ke riwayat statistik
   late final Future<void> _recording;
+  bool _recordingSucceeded = false;
 
   // Filter pemeringkatan menentukan urutan dan pemenang bila tidak ada pemenang langsung
   bool _sortByReputation = true;
@@ -38,10 +39,20 @@ class _GameOverScreenState extends State<GameOverScreen> {
 
   GameState get _game => _session.game;
 
+  Future<void> _recordResultSafely() async {
+    try {
+      await _session.recordResult();
+      _recordingSucceeded = true;
+    } catch (error, stackTrace) {
+      debugPrint('Hasil permainan belum tersimpan: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _recording = _session.recordResult();
+    _recording = _recordResultSafely();
     _session.exitRequested.addListener(_onExitRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onExitRequested());
   }
@@ -63,7 +74,9 @@ class _GameOverScreenState extends State<GameOverScreen> {
   Future<void> _returnToOverview() async {
     if (_isLeaving) return;
     setState(() => _isLeaving = true);
-    await GameRoutes.returnToNewGameOverview(context, _session);
+    final completed =
+        await GameRoutes.returnToNewGameOverview(context, _session);
+    if (!completed && mounted) setState(() => _isLeaving = false);
   }
 
   // Hasil permainan yang selesai dicatat lebih dulu agar ikut terhitung
@@ -71,7 +84,18 @@ class _GameOverScreenState extends State<GameOverScreen> {
     if (_isOpeningStatistics || _isLeaving) return;
     _isOpeningStatistics = true;
     await _recording;
-    if (mounted && !_isLeaving) {
+    if (!mounted) return;
+    if (!_recordingSucceeded) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Statistik belum dapat dibuka karena hasil permainan belum tersimpan.',
+            ),
+          ),
+        );
+    } else if (!_isLeaving) {
       await Navigator.of(context).push(
         GameRoutes.statistics(_session.account),
       );

@@ -80,20 +80,39 @@ abstract final class GameRoutes {
   // Mengakhiri sesi
   // progres dihapus lalu pemain kembali ke overview permainan baru
   // Dipakai pada tombol kembali di layar permainan berakhir
-  static Future<void> returnToNewGameOverview(
+  static Future<bool> returnToNewGameOverview(
     BuildContext context,
     GameSession session,
   ) async {
     final navigator = Navigator.of(context);
     final account = session.account;
+
     try {
       await session.discard();
-    } catch (error) {
-      debugPrint('Progres gagal dihapus: $error');
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Hasil permainan gagal disimpan atau progres gagal dihapus: $error',
+      );
+      debugPrintStack(stackTrace: stackTrace);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Hasil permainan belum berhasil disimpan. Periksa koneksi lalu coba lagi.',
+              ),
+            ),
+          );
+      }
+      return false;
     }
+
+    if (!context.mounted) return false;
     navigator.pushAndRemoveUntil(
       overview(account),
       (route) => false,
     );
+    return true;
   }
 }

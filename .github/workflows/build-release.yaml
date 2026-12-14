@@ -87,7 +87,7 @@ jobs:
       - name: Verify Build Outputs
         run: |
           test -s build/app/outputs/flutter-apk/app-release.apk
-          test -s build/app/outputs/bundle/release/app.aab
+          test -s build/app/outputs/bundle/release/app-release.aab
 
       # 10. Mengganti nama file hasil build
       - name: Rename Release Files
@@ -97,7 +97,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk \
             "Technotopia-${RELEASE_TAG}.apk"
 
-          cp build/app/outputs/bundle/release/app.aab \
+          cp build/app/outputs/bundle/release/app-release.aab \
             "Technotopia-${RELEASE_TAG}.aab"
 
       # 11. Membuat GitHub Release dan mengunggah file

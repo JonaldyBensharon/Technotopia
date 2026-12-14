@@ -61,6 +61,8 @@ ios/Runner/GoogleService-Info.plist
 android/key.properties
 android/app/*.jks
 android/app/*.keystore
+**/*.keystore
+**/*.jks
 
 # Service account credentials
 serviceAccountKey.json

@@ -4,9 +4,9 @@ import '../services/game_config.dart';
 
 // Kategori perusahaan beserta jumlah dan rentang produksi koin per putaran
 enum CompanyCategory {
-  small(count: 3, minIncome: 30, maxIncome: 35),
-  medium(count: 3, minIncome: 40, maxIncome: 48),
-  large(count: 2, minIncome: 60, maxIncome: 70);
+  small(count: 3, minIncome: 28, maxIncome: 35),
+  medium(count: 3, minIncome: 40, maxIncome: 50),
+  large(count: 2, minIncome: 55, maxIncome: 70);
 
   const CompanyCategory({
     required this.count,

@@ -1,0 +1,131 @@
+
+name: Build and Release Technotopia
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Android Release
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Mengambil kode sumber dari repository
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      # 2. Menyiapkan Java untuk Gradle
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # 3. Menyiapkan Flutter
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # 4. Mengembalikan keystore dan key.properties
+      - name: Restore Android Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+          test -n "$KEY_ALIAS"
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode \
+            > android/app/upload-keystore.jks
+
+          cat > android/key.properties <<EOF
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+
+          test -s android/app/upload-keystore.jks
+          test -s android/key.properties
+
+      # 5. Mengembalikan Firebase configuration
+      - name: Restore Firebase Configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          test -n "$GOOGLE_SERVICES_JSON_BASE64"
+
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode \
+            > android/app/google-services.json
+
+          test -s android/app/google-services.json
+
+      # 6. Mengambil seluruh dependencies Flutter
+      - name: Install Dependencies
+        run: flutter pub get
+
+      # 7. Build APK release
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      # 8. Build AAB release
+      - name: Build Release App Bundle
+        run: flutter build appbundle --release
+
+      # 9. Memeriksa hasil build
+      - name: Verify Build Outputs
+        run: |
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          test -s build/app/outputs/bundle/release/app.aab
+
+      # 10. Mengganti nama file hasil build
+      - name: Rename Release Files
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "Technotopia-${RELEASE_TAG}.apk"
+
+          cp build/app/outputs/bundle/release/app.aab \
+            "Technotopia-${RELEASE_TAG}.aab"
+
+      # 11. Membuat GitHub Release dan mengunggah file
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Technotopia ${{ github.ref_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            Technotopia-*.apk
+            Technotopia-*.aab
+          body: |
+            # Technotopia ${{ github.ref_name }}
+
+            ## Download
+
+            - APK: Install langsung pada perangkat Android.
+            - AAB: Paket aplikasi untuk distribusi melalui Google Play.
+
+            ## Release Information
+
+            - Platform: Android
+            - Build: Flutter Release
+            - Signing: Release Keystore
+            - Backend: Firebase Authentication dan Cloud Firestore
+
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

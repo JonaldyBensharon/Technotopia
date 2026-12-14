@@ -45,6 +45,8 @@ class _PreparationScreenState extends State<PreparationScreen>
   // Keeper NPC beserta keputusan persiapannya hanya untuk mode pengamat
   late final List<Keeper> _observedRivals;
 
+  GameState? _frozenView;
+
   // Sesi persiapan berakhir
   // aksi tidak dapat dilakukan lagi
   bool _isSessionClosed = false;
@@ -65,6 +67,8 @@ class _PreparationScreenState extends State<PreparationScreen>
   bool get isSessionFinished => _isSessionClosed;
 
   Keeper get _player => _game.player;
+
+  GameState get _view => _frozenView ?? _game;
 
   @override
   void initState() {
@@ -242,26 +246,26 @@ class _PreparationScreenState extends State<PreparationScreen>
     );
   }
 
-    Future<void> _endObserverGame() async {
-      if (!_isObserverMode || isLeaving || _isStartingRound || _isSessionClosed) {
-        return;
-      }
-
-      final confirmed = await _openActionDialog(
-        () => showEndGameDialog(context, session),
-      );
-      if (confirmed != true ||
-          !mounted ||
-          isLeaving ||
-          _isStartingRound ||
-          _isSessionClosed) {
-        return;
-      }
-
-      isLeaving = true;
-      countdown?.pause();
-      await GameRoutes.endEliminatedGame(context, session);
+  Future<void> _endObserverGame() async {
+    if (!_isObserverMode || isLeaving || _isStartingRound || _isSessionClosed) {
+      return;
     }
+
+    final confirmed = await _openActionDialog(
+      () => showEndGameDialog(context, session),
+    );
+    if (confirmed != true ||
+        !mounted ||
+        isLeaving ||
+        _isStartingRound ||
+        _isSessionClosed) {
+      return;
+    }
+
+    isLeaving = true;
+    countdown?.pause();
+    await GameRoutes.endEliminatedGame(context, session);
+  }
 
   Future<void> _startRound({bool alreadyClosed = false}) async {
     if (_isStartingRound || isLeaving) return;
@@ -281,7 +285,11 @@ class _PreparationScreenState extends State<PreparationScreen>
     _isStartingRound = true;
     isLeaving = true;
     countdown?.pause();
+
+    final snapshot = GameState.fromJson(_game.toJson());
+    var advanced = false;
     setState(() {
+      _frozenView = snapshot;
       _isSessionClosed = true;
       if (_isObserverMode) {
         _busyLabel = 'Menjalankan Putaran Ke-${_game.round}';
@@ -290,6 +298,7 @@ class _PreparationScreenState extends State<PreparationScreen>
 
     try {
       _game.playRound();
+      advanced = true;
       _game.remainingTimerMilliseconds = null;
       await widget.session.save();
       // Timer putaran berikutnya baru dibuat bersama layar barunya
@@ -303,7 +312,10 @@ class _PreparationScreenState extends State<PreparationScreen>
       _isStartingRound = false;
       isLeaving = false;
       if (mounted) {
-        setState(() => _busyLabel = null);
+        setState(() {
+          _busyLabel = null;
+          if (!advanced) _frozenView = null;
+        });
         showMessage('Putaran gagal diproses atau disimpan. Coba kembali.');
         handlePendingExit();
       }
@@ -327,7 +339,7 @@ class _PreparationScreenState extends State<PreparationScreen>
         statusBar: SessionStatusBar(
           timeLeft: timeLeft,
           isTimed: countdown != null,
-          round: _game.round,
+          round: _view.round,
           muted: _isSessionClosed,
         ),
         children: [
@@ -343,23 +355,25 @@ class _PreparationScreenState extends State<PreparationScreen>
   }
 
   Widget _buildCitySummary(Responsive r) {
+    final view = _view;
+
     return GamePanel(
       padding: EdgeInsets.symmetric(horizontal: r.dp(16), vertical: r.dp(7)),
       child: Column(
         children: [
           GameInfoRow(
             label: 'Total Koin',
-            value: AppFormatters.number(_game.totalCityCoins),
+            value: AppFormatters.number(view.totalCityCoins),
             verticalPadding: 3,
           ),
           GameInfoRow(
             label: 'Jumlah Perusahaan',
-            value: '${_game.activeCompanyCount}',
+            value: '${view.activeCompanyCount}',
             verticalPadding: 3,
           ),
           GameInfoRow(
             label: 'Jumlah Keeper',
-            value: '${_game.activeKeeperCount}',
+            value: '${view.activeKeeperCount}',
             verticalPadding: 3,
           ),
         ],
@@ -388,7 +402,8 @@ class _PreparationScreenState extends State<PreparationScreen>
   }
 
   List<Widget> _buildPlayerContent(Responsive r) {
-    final rivals = _game.rivals;
+    final view = _view;
+    final rivals = view.rivals;
 
     return [
       for (var i = 0; i < rivals.length; i++) ...[
@@ -396,7 +411,7 @@ class _PreparationScreenState extends State<PreparationScreen>
         KeeperSummaryCard(keeper: rivals[i]),
       ],
       SizedBox(height: r.dp(14)),
-      KeeperStatusCard(keeper: _player),
+      KeeperStatusCard(keeper: view.player),
       SizedBox(height: r.dp(14)),
       _buildPriceSection(r),
       SizedBox(height: r.dp(12)),
@@ -408,6 +423,7 @@ class _PreparationScreenState extends State<PreparationScreen>
             onPressed: _isStartingRound || _isSessionClosed
                 ? null
                 : () => _startRound(),
+            isLoading: _isStartingRound,
             child: const Text('Mulai Putaran'),
           ),
         ],

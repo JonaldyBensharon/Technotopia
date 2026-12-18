@@ -475,7 +475,7 @@ Versi rilis Android didistribusikan dalam format **APK**. Pengguna tidak perlu m
 
 ### 1. Mendapatkan file APK
 
-Unduh file APK rilis yang disediakan pada bagian **Releases** repositori GitHub, apabila rilis telah dipublikasikan:
+Unduh file APK rilis yang disediakan pada bagian **Releases** repositori GitHub:
 
 [Technotopia — GitHub Releases](https://github.com/JonaldyBensharon/Technotopia/releases)
 
